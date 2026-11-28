@@ -354,7 +354,7 @@ pub fn compile(program: &Program) -> Result<Compiled, CompileError> {
     compile_with(program, &Imports::none())
 }
 
-/// [`compile`], resolving every `(param ...)` declaration from `bindings`.
+/// [`compile`], resolving every `(name $...)` declaration from `bindings`.
 pub fn compile_with_bindings(
     program: &Program,
     bindings: &HashMap<String, String>,
@@ -399,23 +399,17 @@ pub(crate) fn compile_module_with_bindings(
                         message: format!("duplicate name `{name}`"),
                     });
                 }
+                if let Some(key) = name.strip_prefix('$') {
+                    if let Some(map) = bindings {
+                        let Some(value) = map.get(key) else {
+                            return Err(CompileError {
+                                message: format!("missing binding for parameter `{name}`"),
+                            });
+                        };
+                        param_values.insert(name.clone(), value.clone());
+                    }
+                }
                 names.push(name.clone());
-            }
-            Form::Param(param) => {
-                if !name_seen.insert(param.clone()) {
-                    return Err(CompileError {
-                        message: format!("duplicate name `{param}`"),
-                    });
-                }
-                if let Some(map) = bindings {
-                    let Some(value) = map.get(param) else {
-                        return Err(CompileError {
-                            message: format!("missing binding for parameter `{param}`"),
-                        });
-                    };
-                    param_values.insert(param.clone(), value.clone());
-                }
-                names.push(param.clone());
             }
             Form::Sense(sense) => {
                 if !sense_seen.insert(sense.name.clone()) {
@@ -789,7 +783,7 @@ fn form_has_claim_or_assume(form: &Form) -> bool {
         Form::Assume(_) | Form::Certify(_) | Form::Ground(_) => true,
         Form::Detail(body) => contains_claim_or_assume(body),
         Form::Formula(formula) => formula_has_claim(formula),
-        Form::Name(_) | Form::Param(_) | Form::Sense(_) | Form::Define(_) => false,
+        Form::Name(_) | Form::Sense(_) | Form::Define(_) => false,
     }
 }
 
@@ -1605,8 +1599,7 @@ fn collect_local_heads(
                 collect_claimed_heads(&certify.support, names, senses, ctx)?;
             }
             Form::Ground(ground) => collect_claimed_heads(&ground.support, names, senses, ctx)?,
-            Form::Name(_) | Form::Param(_) | Form::Sense(_) | Form::Define(_) | Form::Detail(_) => {
-            }
+            Form::Name(_) | Form::Sense(_) | Form::Define(_) | Form::Detail(_) => {}
         }
     }
     Ok(())
@@ -1659,7 +1652,7 @@ fn resolve_forms(
     let mut claims = Vec::new();
     for form in forms {
         match form {
-            Form::Name(_) | Form::Param(_) | Form::Sense(_) | Form::Define(_) => {}
+            Form::Name(_) | Form::Sense(_) | Form::Define(_) => {}
             Form::Assume(sentence) => {
                 let text = require_raw_sentence(
                     sentence,
@@ -3085,6 +3078,11 @@ pub fn extend_scope(
     for form in body {
         match form {
             Form::Name(name) => {
+                if name.starts_with('$') {
+                    return Err(CompileError {
+                        message: format!("parameter `{name}` cannot appear inside a `detail`"),
+                    });
+                }
                 if !names.insert(name.clone()) {
                     return Err(CompileError {
                         message: format!("duplicate name `{name}`"),
@@ -3095,11 +3093,6 @@ pub fn extend_scope(
                         message: format!("`{name}` is declared as both a name and a sense"),
                     });
                 }
-            }
-            Form::Param(_) => {
-                return Err(CompileError {
-                    message: "`param` cannot appear inside a `detail`".into(),
-                });
             }
             Form::Sense(sense) => {
                 if senses.contains_key(&sense.name) {
@@ -3136,6 +3129,11 @@ fn extend_scope_with_keys(
     for form in body {
         match form {
             Form::Name(name) => {
+                if name.starts_with('$') {
+                    return Err(CompileError {
+                        message: format!("parameter `{name}` cannot appear inside a `detail`"),
+                    });
+                }
                 if !names.insert(name.clone()) {
                     return Err(CompileError {
                         message: format!("duplicate name `{name}`"),
@@ -3146,11 +3144,6 @@ fn extend_scope_with_keys(
                         message: format!("`{name}` is declared as both a name and a sense"),
                     });
                 }
-            }
-            Form::Param(_) => {
-                return Err(CompileError {
-                    message: "`param` cannot appear inside a `detail`".into(),
-                });
             }
             Form::Sense(sense) => {
                 if senses.contains_key(&sense.name) {
@@ -4311,25 +4304,26 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
     fn param_substitution_and_named_dollar_witnesses() {
         let program = parse(
             r#"
-(param customer)
-(param run_date)
+(name $customer)
+(name $run_date)
+(sense customer "{c} is a customer")
 (sense active "{c} is active")
 (define (active c) ("{c} has an order" c))
-(assume ("snapshot taken on {d}" run_date))
+(assume ("snapshot taken on {d}" $run_date))
 (ground (active c)
   (witness $run/out.csv)
   (and
-    ("snapshot taken on {d}" run_date)
+    ("snapshot taken on {d}" $run_date)
     (claim "query writes out.csv" (witness "query.sql"))))
-(claim ("{c} qualifies on {d}" customer run_date)
-  (and (active customer) ("snapshot taken on {d}" run_date)))
+(claim ("{c} qualifies on {d}" $customer $run_date)
+  (and (active $customer) (customer $customer) ("snapshot taken on {d}" $run_date)))
 "#,
         )
         .unwrap();
 
-        // Bare compile leaves params symbolic (for align / static inspection).
+        // Bare compile leaves `$` names symbolic (for align / static inspection).
         let symbolic = compile(&program).unwrap();
-        assert_eq!(symbolic.assumptions, vec!["snapshot taken on run_date"]);
+        assert_eq!(symbolic.assumptions, vec!["snapshot taken on $run_date"]);
 
         // compile_with_bindings errors on missing params and substitutes when bound.
         let missing = compile_with_bindings(
@@ -4338,7 +4332,9 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
         )
         .unwrap_err();
         assert!(
-            missing.message.contains("missing binding for parameter `run_date`"),
+            missing
+                .message
+                .contains("missing binding for parameter `$run_date`"),
             "{missing}"
         );
 
@@ -4361,11 +4357,13 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
         };
         assert_eq!(sentence.text, "Acme qualifies on 2026-11-26");
 
-        // `param` inside a `detail` is rejected.
-        let in_detail = compile(&parse("(detail (param x) (assume \"x\"))\n").unwrap())
+        // `$` parameter inside a `detail` is rejected.
+        let in_detail = compile(&parse("(detail (name $x) (assume \"x\"))\n").unwrap())
             .unwrap_err();
         assert!(
-            in_detail.message.contains("`param` cannot appear inside a `detail`"),
+            in_detail
+                .message
+                .contains("parameter `$x` cannot appear inside a `detail`"),
             "{in_detail}"
         );
     }

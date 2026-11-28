@@ -75,7 +75,7 @@ fn declarations(
 ) {
     for form in forms {
         match form {
-            Form::Name(name) | Form::Param(name) => {
+            Form::Name(name) => {
                 names.insert(name.clone());
             }
             Form::Sense(sense) => {

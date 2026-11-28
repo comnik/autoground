@@ -534,9 +534,6 @@ fn lower_form(s: &Sexp) -> Result<(Form, Option<ClauseSpan>), ParseError> {
         Some(SexpKind::Symbol(head)) if head == "name" => {
             Ok((Form::Name(lower_name_decl(xs)?), None))
         }
-        Some(SexpKind::Symbol(head)) if head == "param" => {
-            Ok((Form::Param(lower_param_decl(xs)?), None))
-        }
         Some(SexpKind::Symbol(head)) if head == "sense" => {
             Ok((Form::Sense(lower_sense(xs)?), None))
         }
@@ -589,14 +586,23 @@ fn lower_name_decl(xs: &[Sexp]) -> Result<String, ParseError> {
     if xs.len() != 2 {
         return Err(err_at(&xs[0], "`name` takes one name"));
     }
-    declared_symbol(&xs[1], "name")
-}
-
-fn lower_param_decl(xs: &[Sexp]) -> Result<String, ParseError> {
-    if xs.len() != 2 {
-        return Err(err_at(&xs[0], "`param` takes one name"));
+    let spelling = expect_symbol(&xs[1], "a name must be a symbol")?;
+    if let Some(rest) = spelling.strip_prefix('$') {
+        if rest.is_empty() {
+            return Err(err_at(&xs[1], "`$` needs a parameter name"));
+        }
+        if rest.contains('/') {
+            return Err(err_at(&xs[1], "a parameter name takes no qualifier"));
+        }
+        if rest.starts_with('$') || !is_clojure_identifier(rest) {
+            return Err(err_at(
+                &xs[1],
+                format!("`{spelling}` is not a valid parameter name"),
+            ));
+        }
+        return Ok(spelling);
     }
-    declared_symbol(&xs[1], "parameter")
+    declared_symbol(&xs[1], "name")
 }
 
 fn lower_sense(xs: &[Sexp]) -> Result<Sense, ParseError> {
@@ -829,7 +835,7 @@ fn lower_formula(s: &Sexp) -> Result<(Formula, ClauseSpan), ParseError> {
         SexpKind::Symbol(head)
             if matches!(
                 head.as_str(),
-                "name" | "param" | "sense" | "define" | "certify" | "ground" | "ns" | "assume"
+                "name" | "sense" | "define" | "certify" | "ground" | "ns" | "assume"
             ) =>
         {
             Err(err_at(
@@ -1203,6 +1209,9 @@ fn declared_symbol(s: &Sexp, what: &str) -> Result<String, ParseError> {
     if spelling.contains('/') {
         return Err(err_at(s, format!("a {what} takes no qualifier")));
     }
+    if spelling.starts_with('$') {
+        return Err(err_at(s, format!("a {what} cannot start with `$`")));
+    }
     reject_reserved(s, &spelling)?;
     require_identifier(s, &spelling)?;
     Ok(spelling)
@@ -1211,7 +1220,13 @@ fn declared_symbol(s: &Sexp, what: &str) -> Result<String, ParseError> {
 fn use_symbol(s: &Sexp, spelling: &str) -> Result<Ident, ParseError> {
     let slashes = spelling.matches('/').count();
     if slashes == 0 {
-        require_identifier(s, spelling)?;
+        if let Some(rest) = spelling.strip_prefix('$') {
+            if rest.is_empty() || rest.starts_with('$') || !is_clojure_identifier(rest) {
+                return Err(err_at(s, format!("`{spelling}` is not a valid parameter name")));
+            }
+        } else {
+            require_identifier(s, spelling)?;
+        }
         return Ok(Ident {
             qualifier: None,
             name: spelling.to_string(),
@@ -1223,6 +1238,9 @@ fn use_symbol(s: &Sexp, spelling: &str) -> Result<Ident, ParseError> {
     let (qualifier, name) = spelling.split_once('/').unwrap();
     if qualifier.is_empty() || name.is_empty() {
         return Err(err_at(s, "a `/` needs a qualifier and a name"));
+    }
+    if qualifier.starts_with('$') || name.starts_with('$') {
+        return Err(err_at(s, "a `$` parameter takes no qualifier"));
     }
     require_identifier(s, qualifier)?;
     require_identifier(s, name)?;
@@ -1344,7 +1362,6 @@ fn is_reserved_word(spelling: &str) -> bool {
     matches!(
         spelling,
         "name"
-            | "param"
             | "sense"
             | "define"
             | "certify"

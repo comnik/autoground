@@ -3248,8 +3248,8 @@ mod tests {
 
         let program = parse(
             r#"
-(param customer)
-(claim ("{c} is in out.csv" customer) (witness $run/out.csv))
+(name $customer)
+(claim ("{c} is in out.csv" $customer) (witness $run/out.csv))
 (claim "diff adds hello" (witness $diff))
 "#,
         )

@@ -63,7 +63,7 @@ pub fn compare_against(
     )
 }
 
-/// [`compare_against`], resolving `(param ...)` declarations in `cert` when `bindings` is given.
+/// [`compare_against`], resolving `(name $...)` declarations in `cert` when `bindings` is given.
 pub fn compare_against_with_bindings(
     cert: &Program,
     cert_path: Option<&str>,

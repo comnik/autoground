@@ -35,7 +35,7 @@ pub fn link(
     Ok(link_parts(entry, entry_path, files)?.0)
 }
 
-/// [`link`], resolving every `(param ...)` in `entry` from `bindings`.
+/// [`link`], resolving every `(name $...)` in `entry` from `bindings`.
 pub fn link_with_bindings(
     entry: &Program,
     entry_path: Option<&str>,
@@ -56,7 +56,7 @@ pub fn link_parts(
     Ok((module.compiled, vocab))
 }
 
-/// [`link_parts`], resolving every `(param ...)` in `entry` from `bindings`.
+/// [`link_parts`], resolving every `(name $...)` in `entry` from `bindings`.
 pub fn link_parts_with_bindings(
     entry: &Program,
     entry_path: Option<&str>,
@@ -205,8 +205,7 @@ pub(crate) fn environment(
         .as_ref()
         .map(|ns| ns.requires.as_slice())
         .unwrap_or(&[]);
-    let mut names_here: HashSet<String> = program.names().map(|name| name.to_string()).collect();
-    names_here.extend(program.params().map(|name| name.to_string()));
+    let names_here: HashSet<String> = program.names().map(|name| name.to_string()).collect();
     let senses_here: HashMap<String, Sense> = program
         .senses()
         .map(|sense| (sense.name.clone(), sense.clone()))

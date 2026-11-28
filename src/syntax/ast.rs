@@ -259,7 +259,6 @@ pub struct Ground {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Form {
     Name(String),
-    Param(String),
     Sense(Sense),
     Define(Define),
     Certify(Certify),
@@ -294,14 +293,14 @@ impl Eq for Program {}
 impl Program {
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.forms.iter().filter_map(|form| match form {
-            Form::Name(name) => Some(name.as_str()),
+            Form::Name(name) if !name.starts_with('$') => Some(name.as_str()),
             _ => None,
         })
     }
 
     pub fn params(&self) -> impl Iterator<Item = &str> {
         self.forms.iter().filter_map(|form| match form {
-            Form::Param(name) => Some(name.as_str()),
+            Form::Name(name) => name.strip_prefix('$'),
             _ => None,
         })
     }
@@ -330,7 +329,7 @@ impl Program {
                 | Form::Detail(_)
                 | Form::Certify(_)
                 | Form::Ground(_) => Some(span.clone()),
-                Form::Name(_) | Form::Param(_) | Form::Sense(_) | Form::Define(_) => None,
+                Form::Name(_) | Form::Sense(_) | Form::Define(_) => None,
             })
             .collect()
     }
