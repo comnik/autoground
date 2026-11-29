@@ -1,8 +1,8 @@
 use std::ops::Range;
 
 use super::ast::{
-    Arg, At, Certify, CertifyHead, ClauseSpan, Define, Form, Formula, Ground, GroundMode, Ident,
-    Ns, Program, Reading, Refer, Require, Sense,
+    Arg, At, Certify, ClauseSpan, Define, Form, Formula, Ground, GroundMode, Ident, Ns, Program,
+    Reading, Refer, Require, Requirement, Sense,
 };
 use super::template::hole_names;
 
@@ -540,6 +540,9 @@ fn lower_form(s: &Sexp) -> Result<(Form, Option<ClauseSpan>), ParseError> {
         Some(SexpKind::Symbol(head)) if head == "define" => {
             Ok((Form::Define(lower_define(s, xs)?), None))
         }
+        Some(SexpKind::Symbol(head)) if head == "requirement" => {
+            Ok((Form::Requirement(lower_requirement(s, xs)?), None))
+        }
         Some(SexpKind::Symbol(head)) if head == "certify" => {
             let (form, span) = lower_certify(s, xs)?;
             Ok((form, Some(span)))
@@ -637,6 +640,8 @@ fn is_closed_sentence_form(formula: &Formula) -> bool {
     matches!(
         formula,
         Formula::Apply { .. }
+            | Formula::And(_)
+            | Formula::Or(_)
             | Formula::Exists { .. }
             | Formula::Forall { .. }
             | Formula::Implies { .. }
@@ -645,39 +650,44 @@ fn is_closed_sentence_form(formula: &Formula) -> bool {
 }
 
 fn lower_define(s: &Sexp, xs: &[Sexp]) -> Result<Define, ParseError> {
+    if xs.len() != 3 {
+        return Err(err_at(&xs[0], "`define` takes a sense head and a body"));
+    }
+    let (sense, params) = lower_sense_head(&xs[1], "`define`")?;
+    let (body, _) = lower_formula(&xs[2])?;
+    Ok(Define {
+        sense,
+        params,
+        body,
+        at: at_of(s),
+    })
+}
+
+fn lower_requirement(s: &Sexp, xs: &[Sexp]) -> Result<Requirement, ParseError> {
     match xs.len() {
         2 => {
-            let (sentence, _) = lower_formula(&xs[1])?;
-            if !is_closed_sentence_form(&sentence) {
-                return Err(err_at(&xs[1], "`define` takes a sentence"));
+            let (body, _) = lower_formula(&xs[1])?;
+            if !is_closed_sentence_form(&body) {
+                return Err(err_at(&xs[1], "`requirement` takes a closed sentence"));
             }
-            Ok(Define::Fact {
-                sentence,
+            Ok(Requirement {
+                name: None,
+                body,
                 at: at_of(s),
             })
         }
         3 => {
-            if matches!(xs[1].kind, SexpKind::Symbol(_)) {
-                let name = declared_symbol(&xs[1], "definition name")?;
-                let (body, _) = lower_formula(&xs[2])?;
-                return Ok(Define::Constraint {
-                    name,
-                    body,
-                    at: at_of(s),
-                });
-            }
-            let (sense, params) = lower_sense_head(&xs[1], "`define`")?;
+            let name = declared_symbol(&xs[1], "requirement name")?;
             let (body, _) = lower_formula(&xs[2])?;
-            Ok(Define::Rule {
-                sense,
-                params,
+            Ok(Requirement {
+                name: Some(name),
                 body,
                 at: at_of(s),
             })
         }
         _ => Err(err_at(
             &xs[0],
-            "`define` takes a sentence, a name and formula, or a sense head and a body",
+            "`requirement` takes a sentence or a name and a body",
         )),
     }
 }
@@ -686,16 +696,13 @@ fn lower_certify(s: &Sexp, xs: &[Sexp]) -> Result<(Form, ClauseSpan), ParseError
     if xs.len() != 3 {
         return Err(err_at(&xs[0], "`certify` takes a definition head and a support"));
     }
-    let head = match &xs[1].kind {
-        SexpKind::Symbol(spelling) => CertifyHead::Name(use_symbol(&xs[1], spelling)?),
-        _ => {
-            let (formula, _) = lower_formula(&xs[1])?;
-            if !is_closed_sentence_form(&formula) {
-                return Err(err_at(&xs[1], "`certify` heads a defined sense, name, or fact"));
-            }
-            CertifyHead::Formula(formula)
-        }
-    };
+    let (head, _) = lower_formula(&xs[1])?;
+    if !is_closed_sentence_form(&head) {
+        return Err(err_at(
+            &xs[1],
+            "`certify` heads a defined sense, requirement, or fact",
+        ));
+    }
     let (support, support_clause) = lower_formula(&xs[2])?;
     Ok((
         Form::Certify(Certify {
@@ -711,24 +718,14 @@ fn lower_certify(s: &Sexp, xs: &[Sexp]) -> Result<(Form, ClauseSpan), ParseError
 }
 
 fn lower_ground(s: &Sexp, xs: &[Sexp]) -> Result<(Form, ClauseSpan), ParseError> {
-    let (sense, params, paths, mode, support_sexp) = match xs.len() {
-        3 => {
-            let (sense, params, paths, mode) = lower_ground_contract(&xs[1])?;
-            (sense, params, paths, mode, &xs[2])
-        }
-        4 => {
-            let (sense, params) = lower_sense_head(&xs[1], "`ground`")?;
-            let paths = lower_ground_witness(&xs[2])?;
-            (sense, params, paths, GroundMode::Positive, &xs[3])
-        }
-        _ => {
-            return Err(err_at(
-                &xs[0],
-                "`ground` takes `(implies (witness ...) (sense ...))` or `(iff (witness ...) (sense ...))` and a support",
-            ));
-        }
-    };
-    let (support, support_clause) = lower_formula(support_sexp)?;
+    if xs.len() != 3 {
+        return Err(err_at(
+            &xs[0],
+            "`ground` takes `(implies (witness ...) ...)` or `(iff (witness ...) ...)` and a support",
+        ));
+    }
+    let (sense, params, paths, mode) = lower_ground_contract(&xs[1])?;
+    let (support, support_clause) = lower_formula(&xs[2])?;
     Ok((
         Form::Ground(Ground {
             sense,
@@ -777,7 +774,7 @@ fn lower_ground_contract(
             let (sense, params) = lower_sense_head(&items[2], "`ground`")?;
             Ok((sense, params, paths, GroundMode::Positive))
         }
-        "iff" | "equivalent" => {
+        "iff" => {
             let (sense, params) = lower_sense_head(&items[2], "`ground`")?;
             Ok((sense, params, paths, GroundMode::Iff))
         }
@@ -835,7 +832,14 @@ fn lower_formula(s: &Sexp) -> Result<(Formula, ClauseSpan), ParseError> {
         SexpKind::Symbol(head)
             if matches!(
                 head.as_str(),
-                "name" | "sense" | "define" | "certify" | "ground" | "ns" | "assume"
+                "name"
+                    | "sense"
+                    | "define"
+                    | "requirement"
+                    | "certify"
+                    | "ground"
+                    | "ns"
+                    | "assume"
             ) =>
         {
             Err(err_at(
@@ -1364,6 +1368,7 @@ fn is_reserved_word(spelling: &str) -> bool {
         "name"
             | "sense"
             | "define"
+            | "requirement"
             | "certify"
             | "ground"
             | "ns"

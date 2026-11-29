@@ -24,35 +24,34 @@ program      ::= [ns] form*
 ns           ::= "(" "ns" namespace [require] ")"
 namespace    ::= segments separated by ".", no empty segment, no "/"
 require      ::= "(" ":require" libspec+ ")"
-libspec      ::= "[" namespace [":as" alias] [":refer" refer] "]"
+libspec      ::= "[" namespace [":as" ident-name] [":refer" refer] "]"
 refer        ::= ":all" | "[" ident-name* "]"
-form         ::= name | sense | define | certify | ground
+form         ::= name | sense | requirement | define | certify | ground
                | assume | detail | claim | and | or | not | implies
 name         ::= "(" "name" (ident-name | "$" ident-name) ")"
 sense        ::= "(" "sense" ident-name string ")"
-define       ::= "(" "define" "(" ident ident-name* ")" define-body ")"
-               | "(" "define" ident-name define-body ")"
-               | "(" "define" formula ")"
-define-body  ::= spec | formula
+sense-head   ::= "(" ident ident-name* ")"
+requirement  ::= "(" "requirement" ident-name (spec | expr) ")"
+               | "(" "requirement" expr ")"
+define       ::= "(" "define" sense-head (spec | expr) ")"
 spec         ::= "(" "spec" string+ ")"
-certify      ::= "(" "certify" (ident | formula) support ")"
-ground       ::= "(" "ground" ground-contract support ")"
-               | "(" "ground" "(" ident ident-name* ")" witness support ")"
-ground-contract ::= "(" "implies" witness "(" ident ident-name* ")" ")"
-                  | "(" "implies" witness "(" "not" "(" ident ident-name* ")" ")" ")"
-                  | "(" ("iff" | "equivalent") witness "(" ident ident-name* ")" ")"
-assume       ::= "(" "assume" sentence ")"
+certify      ::= "(" "certify" expr support ")"
+ground       ::= "(" "ground" contract support ")"
+contract     ::= "(" "implies" witness (sense-head | "(" "not" sense-head ")") ")"
+               | "(" "iff" witness sense-head ")"
+assume       ::= "(" "assume" (sentence | exists | forall) ")"
 detail       ::= "(" "detail" form+ ")"
 formula      ::= claim | and | or | not | implies | exists | forall | sentence
-claim        ::= "(" "claim" sentence support ")"
+expr         ::= formula without claim
+claim        ::= "(" "claim" (sentence | exists | forall) support ")"
 support      ::= witness | formula
 witness      ::= "(" "witness" path+ ")"
 and          ::= "(" "and" formula* ")"
 or           ::= "(" "or" formula* ")"
 not          ::= "(" "not" formula ")"
 implies      ::= "(" "implies" formula formula ")"
-exists       ::= "(" "exists" "[" ident-name+ "]" formula ")"
-forall       ::= "(" "forall" "[" ident-name+ "]" formula ")"
+exists       ::= "(" "exists" "[" ident-name+ "]" expr ")"
+forall       ::= "(" "forall" "[" ident-name+ "]" expr ")"
 sentence     ::= string | "(" ident arg* ")" | "(" string arg+ ")"
 arg          ::= ident | "$" ident-name | string | "(" ident ")"
 ident        ::= [qualifier "/"] ident-name
@@ -264,3 +263,143 @@ own support.
       (produces Frontend AST)
       (consumes Backend AST))))
 ```
+
+### Requirements, Definitions, Quantifiers, and Specs (`requirement`, `define`)
+
+`requirement` introduces closed proof obligations that every conforming implementation must
+satisfy, and `define` makes the meaning of a sense more precise, leaving less up to
+interpretation by the oracle.
+
+- **Requirements (unnamed or named):**
+  - `(requirement <expr>)` states an unnamed closed fact or constraint (e.g.
+    `(requirement (is_a EnterpriseCustomer Customer))`) that holds in the ontology and is
+    certified and referenced directly by its sentence.
+  - `(requirement <name> <body>)` attaches a handle to a closed invariant so it is exported
+    across namespaces and can be certified as `(certify (<name>) ...)` or cited as `(<name>)`
+    without repeating the formula.
+- **Sense definitions (`define`):** `(define (<sense> <params>...) <body>)` introduces a
+  *definitional* obligation (`head ⇔ body`) and gives the compiler directed ownership of
+  `<sense>`. That ownership checks acyclicity, lets `certify` check each definition one layer
+  at a time while tracking upstream dependencies automatically, unfolds ungrounded uses, and
+  lets `ground` bind `<sense>` to derived data artifacts.
+- **Quantifiers and implication:** inside `requirement` and `define` bodies you can use
+  `and`, `or`, `not`, `implies`, `(exists [v ...] <body>)`, and `(forall [v ...] <body>)`.
+- **External formal specs:** `(requirement <name> (spec "specs/model.lean"))` or
+  `(define (<sense> <params>...) (spec "specs/model.lean"))` delegates complex invariants or
+  algorithmic semantics to an external formal specification file.
+
+```brief
+(name Customer)
+(name EnterpriseCustomer)
+(sense is_a "{Sub} is a sub-type of {Super}")
+(sense active_customer "{c} is an active customer")
+(sense placed_order "{c} placed order {o}")
+(sense paid "{o} is paid")
+(sense high_value_customer "{c} is a high-value customer")
+
+(requirement (is_a EnterpriseCustomer Customer))
+
+(define (active_customer c)
+  (exists [o]
+    (and
+      (placed_order c o)
+      (paid o))))
+
+(define (high_value_customer c)
+  (and
+    (active_customer c)
+    ("{c} has lifetime sales > $25 million" c)))
+
+(requirement hv_implies_active
+  (forall [c]
+    (implies
+      (high_value_customer c)
+      (active_customer c))))
+```
+
+### Implementation Certification (`certify`)
+
+`(certify <expr> <support>)` proves that an implementation satisfies a `requirement` or
+`define` without needing runtime data. `<support>` is either a `(witness ...)` or a `formula`
+decomposing the proof into smaller lemmas:
+
+- **Unnamed requirement** `(requirement <expr>)`: `(certify <expr> <support>)` checks the
+  closed sentence directly.
+- **Named requirement** `(requirement inv <body>)`: `(certify (inv) <support>)` checks the
+  requirement body (or against its `(spec ...)` file) and automatically tracks any `define`d
+  senses used inside it as prerequisite certificates.
+- **Sense definition** `(define (p x) <body>)`: `(certify (p x) <support>)` checks
+  `"For all x, <head> if and only if <body>."` (or against its `(spec ...)` file) one layer at
+  a time, automatically tracking upstream `define`d senses used in `<body>` as prerequisite
+  certificates.
+- For `(spec ...)` definitions and requirements, a `(witness ...)` support automatically
+  receives the spec file(s) alongside the implementation files as a joint witness.
+- When `autoground check cert.brief --against ontology.brief [--assumptions allow.brief]` is
+  run, `autoground` pins the ontology namespace, verifies 100% `requirement` and `define`
+  coverage, and checks that every used assumption appears in the allowlist before making any
+  oracle calls.
+
+```brief
+(certify (is_a EnterpriseCustomer Customer)
+  (witness "impl/types.py"))
+
+(certify (active_customer c)
+  (witness "impl/views.sql"))
+
+(certify (high_value_customer c)
+  (witness "impl/views.sql"))
+
+(certify (hv_implies_active)
+  (witness "impl/views.sql"))
+```
+
+### Grounding Derived Artifacts (`ground`)
+
+`ground` connects a defined sense to a materialized data artifact (such as a CSV view or JSON
+summary) by certifying a collector/provenance proof once, so downstream claims like
+`(high_value_customer $customer)` can be checked directly against the artifact:
+
+- **Positive soundness (`implies`):**
+  `(ground (implies (witness $run/out.csv) (high_value_customer c)) <proof>)` proves
+  `if out.csv supports <head>, then <head>`. At use sites, a passing certificate yields
+  `True` when the witness entails the claim, and `Unknown` otherwise.
+- **Negative soundness / refutation (`implies ... (not ...)`):**
+  `(ground (implies (witness $run/anchors.json) (not (high_value_customer c))) <proof>)`
+  proves `if anchors.json contradicts <head>, then it is not the case that <head>`. Yields
+  `False` when the witness contradicts the claim, and `Unknown` otherwise.
+- **Two-sided completeness (`iff`):**
+  `(ground (iff (witness $run/out.csv) (high_value_customer c)) <proof>)` proves **both**
+  directions, unlocking full 3-valued evaluation (`True`, `False`, or `Unknown`) at use sites.
+
+If a sense is already certified via `certify`, `ground` checks only data provenance and
+transitively bundles the upstream `certify` chain; otherwise it synthesizes obligations
+directly from `define`. Any failing certificate fails closed to `Unknown`.
+
+```brief
+(assume ("out.csv was exported from impl/views.sql on {date}" $run_date))
+(assume "Every high-value customer qualifies for dedicated support")
+
+(ground (iff (witness $run/out.csv) (high_value_customer c))
+  (and
+    ("out.csv was exported from impl/views.sql on {date}" $run_date)
+    (claim "impl/views.sql exports all and only high-value customers to out.csv with an exhaustiveness header"
+      (witness "impl/views.sql"))))
+
+(claim ("{c} qualifies for dedicated support" $customer)
+  (and
+    (high_value_customer $customer)
+    "Every high-value customer qualifies for dedicated support"))
+```
+
+## Running `autoground check`
+
+- `autoground check <brief> [file]` — checks a `.brief`, `.md`, or directory.
+- `--bind KEY=VALUE` — binds a `(name $KEY)` parameter or `$KEY` witness (repeatable; overrides
+  `--params`; unused explicit bindings are rejected).
+- `--params <file.json>` — loads bindings from a JSON object (tolerating extra collector-only
+  keys so collectors and `autoground check` can share one `params.json`).
+- `--against <ontology>` and `--assumptions <file>` — audits a certificate brief for 100%
+  `requirement` and `define` coverage and assumption allowlisting before calling the oracle.
+- `--json` — emits structured JSON (`verdict`, `claims`, `assumptions`, `usage`,
+  `duration_ms`, `trace`) to stdout.
+- `--budget <cents>` and `--out <dir>` — configures the per-run cost cap and trace directory.

@@ -3025,8 +3025,7 @@ mod tests {
 (ns generators.hv (:require [acme.ontology :refer [hv]]))
 (claim "query.sql selects hv customers" (witness "query.sql"))
 (assume "out.csv is up to date")
-(ground (hv c)
-  (witness "out.csv")
+(ground (implies (witness "out.csv") (hv c))
   (and "query.sql selects hv customers" "out.csv is up to date"))
 "#,
                 )
@@ -3109,7 +3108,7 @@ mod tests {
 (name CorporateAction)
 (name Merger)
 (sense is_a "{X} is a sub-type of {Y}")
-(define (is_a Merger CorporateAction))
+(requirement (is_a Merger CorporateAction))
 (and (is_a Merger CorporateAction))
 (claim "mergers are corporate actions" (is_a Merger CorporateAction))
 "#,
@@ -3176,8 +3175,7 @@ mod tests {
   (:require
     [acme.ibor :refer :all]
     [acme.ibor.impl]))
-(ground (erased t c)
-  (witness "erased.csv")
+(ground (implies (witness "erased.csv") (erased t c))
   (witness "../impl/ibor.py"))
 "#,
                 )

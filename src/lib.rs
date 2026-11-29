@@ -18,6 +18,6 @@ pub use compiler::{
 pub use log::Log;
 pub use syntax::{
     brief_source, extract_briefs, parse, print_program, Define, Form, Formula, Ground, GroundMode,
-    MarkdownError, ParseError, Program, Proposition, Reading, Sense,
+    MarkdownError, ParseError, Program, Proposition, Reading, Requirement, Sense,
 };
 pub use value::Value;

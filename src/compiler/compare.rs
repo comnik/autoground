@@ -259,7 +259,7 @@ mod tests {
 (sense is_a "{Sub} is a sub-type of {Super}")
 (sense active "{c} is active")
 (sense hv "{c} is high value")
-(define (is_a EnterpriseCustomer Customer))
+(requirement (is_a EnterpriseCustomer Customer))
 (define (active c) ("{c} has paid order" c))
 (define (hv c) (and (active c) ("{c} has sales > $25M" c)))
 "#,
@@ -367,9 +367,9 @@ mod tests {
 (name B)
 (sense is_a "{Sub} is a kind of {Super}")
 (sense p "{x} holds")
-(define (is_a A B))
+(requirement (is_a A B))
 (define (p x) ("{x} is positive" x))
-(define all_p_nonneg
+(requirement all_p_nonneg
   (forall [x] (implies (p x) ("{x} is non-negative" x))))
 "#,
         )
@@ -387,7 +387,7 @@ mod tests {
                 r#"
 (ns impl.rules (:require [acme.ontology :as onto]))
 (certify (onto/p x) (witness "rules.py"))
-(certify onto/all_p_nonneg (witness "rules.py"))
+(certify (onto/all_p_nonneg) (witness "rules.py"))
 "#,
             ),
         ];

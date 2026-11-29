@@ -66,44 +66,36 @@ fn print_form(form: &Form, indent: usize, out: &mut String) {
             out.push_str(&quote_const(&sense.template));
             out.push(')');
         }
-        Form::Define(define) => match define {
-            super::ast::Define::Rule {
-                sense,
-                params,
-                body,
-                ..
-            } => {
-                out.push_str("(define (");
-                push_ident(sense, out);
-                for param in params {
-                    out.push(' ');
-                    out.push_str(param);
-                }
-                out.push_str(")\n");
-                write_indent(indent + 1, out);
-                write_formula(body, indent + 1, out);
-                out.push(')');
+        Form::Define(define) => {
+            out.push_str("(define (");
+            push_ident(&define.sense, out);
+            for param in &define.params {
+                out.push(' ');
+                out.push_str(param);
             }
-            super::ast::Define::Fact { sentence, .. } => {
-                out.push_str("(define ");
-                write_formula(sentence, indent, out);
-                out.push(')');
-            }
-            super::ast::Define::Constraint { name, body, .. } => {
-                out.push_str("(define ");
+            out.push_str(")\n");
+            write_indent(indent + 1, out);
+            write_formula(&define.body, indent + 1, out);
+            out.push(')');
+        }
+        Form::Requirement(req) => match &req.name {
+            Some(name) => {
+                out.push_str("(requirement ");
                 out.push_str(name);
                 out.push('\n');
                 write_indent(indent + 1, out);
-                write_formula(body, indent + 1, out);
+                write_formula(&req.body, indent + 1, out);
+                out.push(')');
+            }
+            None => {
+                out.push_str("(requirement ");
+                write_formula(&req.body, indent, out);
                 out.push(')');
             }
         },
         Form::Certify(certify) => {
             out.push_str("(certify ");
-            match &certify.head {
-                super::ast::CertifyHead::Name(ident) => push_ident(ident, out),
-                super::ast::CertifyHead::Formula(formula) => write_formula(formula, indent, out),
-            }
+            write_formula(&certify.head, indent, out);
             out.push('\n');
             write_indent(indent + 1, out);
             write_formula(&certify.support, indent + 1, out);
@@ -380,7 +372,7 @@ mod tests {
         let src = r#"(name CorporateAction)
 (name Merger)
 (sense is_a "{X} is a sub-type of {Y}")
-(define (is_a Merger CorporateAction))
+(requirement (is_a Merger CorporateAction))
 (sense customer "{c} is a customer")
 (sense high_value_customer "{c} is a high-value customer")
 (define (high_value_customer c)
@@ -388,25 +380,24 @@ mod tests {
     (customer c)
     (exists [o] ("{o} belongs to {c}" o c))
     ("{c} has lifetime sales > $25 million" c)))
-(define all_hv_are_customers
+(requirement all_hv_are_customers
   (forall [c]
     (implies
       (high_value_customer c)
       (customer c))))
-(define (forall [c] (implies (high_value_customer c) (customer c))))
+(requirement (forall [c] (implies (high_value_customer c) (customer c))))
 (sense pagerank "{v} has PageRank {r} in {g}")
 (define (pagerank g v r)
   (spec "specs/pagerank.lean"))
-(define pr_conservation
+(requirement pr_conservation
   (spec "specs/pagerank.lean"))
 (certify (is_a Merger CorporateAction)
   (witness "types.rs"))
 (certify (high_value_customer c)
   (witness "query.sql"))
-(certify all_hv_are_customers
+(certify (all_hv_are_customers)
   (witness "query.sql"))
-(ground (high_value_customer c)
-  (witness "out.csv")
+(ground (implies (witness "out.csv") (high_value_customer c))
   (witness "query.sql"))
 "#;
         let program = parse(src).unwrap();

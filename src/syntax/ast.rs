@@ -208,33 +208,23 @@ pub enum Proposition {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Define {
-    Rule {
-        sense: Ident,
-        params: Vec<String>,
-        body: Formula,
-        at: At,
-    },
-    Fact {
-        sentence: Formula,
-        at: At,
-    },
-    Constraint {
-        name: String,
-        body: Formula,
-        at: At,
-    },
+pub struct Define {
+    pub sense: Ident,
+    pub params: Vec<String>,
+    pub body: Formula,
+    pub at: At,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CertifyHead {
-    Name(Ident),
-    Formula(Formula),
+pub struct Requirement {
+    pub name: Option<String>,
+    pub body: Formula,
+    pub at: At,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Certify {
-    pub head: CertifyHead,
+    pub head: Formula,
     pub support: Formula,
     pub at: At,
 }
@@ -261,6 +251,7 @@ pub enum Form {
     Name(String),
     Sense(Sense),
     Define(Define),
+    Requirement(Requirement),
     Certify(Certify),
     Ground(Ground),
     Assume(Formula),
@@ -329,7 +320,7 @@ impl Program {
                 | Form::Detail(_)
                 | Form::Certify(_)
                 | Form::Ground(_) => Some(span.clone()),
-                Form::Name(_) | Form::Sense(_) | Form::Define(_) => None,
+                Form::Name(_) | Form::Sense(_) | Form::Define(_) | Form::Requirement(_) => None,
             })
             .collect()
     }

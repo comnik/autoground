@@ -214,9 +214,7 @@ pub(crate) fn environment(
         .forms
         .iter()
         .filter_map(|form| match form {
-            crate::syntax::Form::Define(crate::syntax::Define::Constraint { name, .. }) => {
-                Some(name.clone())
-            }
+            crate::syntax::Form::Requirement(req) => req.name.clone(),
             _ => None,
         })
         .collect();
@@ -1187,8 +1185,7 @@ mod tests {
   (:require [acme.ontology :refer [high_value]]))
 (claim "query.sql selects high-value customers" (witness "query.sql"))
 (assume "out.csv is up to date")
-(ground (high_value c)
-  (witness "out.csv")
+(ground (implies (witness "out.csv") (high_value c))
   (and "query.sql selects high-value customers" "out.csv is up to date"))
 "#,
             ),
@@ -1240,7 +1237,7 @@ mod tests {
 (name CorporateAction)
 (name Merger)
 (sense is_a "{X} is a sub-type of {Y}")
-(define (is_a Merger CorporateAction))
+(requirement (is_a Merger CorporateAction))
 "#,
         )];
         let consumer = parse(
@@ -1292,7 +1289,7 @@ mod tests {
 (sense canceled_by "{Transaction} is canceled by {Cancel}")
 (sense canceled "{Transaction} is canceled")
 (sense erased "{Transaction} is erased by {Cancel}")
-(define (is_a Trade Transaction))
+(requirement (is_a Trade Transaction))
 (define (canceled t)
   (exists [n] (and (stacked t n) (is_odd n))))
 (define (erased t c)
@@ -1316,8 +1313,7 @@ mod tests {
     [acme.ibor :refer :all]
     [acme.ibor.impl]))
 (assume "erased.csv came from ibor.py")
-(ground (erased t c)
-  (witness "erased.csv")
+(ground (implies (witness "erased.csv") (erased t c))
   (and
     (claim "ibor.py writes erased transactions to erased.csv" (witness "../impl/ibor.py"))
     "erased.csv came from ibor.py"))
@@ -1451,8 +1447,7 @@ mod tests {
     [acme.onto :refer [pagerank]]
     [impl.pr]))
 (assume "scores.csv came from pagerank.py")
-(ground (pagerank v r g)
-  (witness "scores.csv")
+(ground (implies (witness "scores.csv") (pagerank v r g))
   "scores.csv came from pagerank.py")
 "#,
             ),

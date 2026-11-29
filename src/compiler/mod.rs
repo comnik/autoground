@@ -2,8 +2,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::syntax::template::{apply, holes_word, names_word};
 use crate::syntax::{
-    parse_dollar_witness, Arg, At, Certify, CertifyHead, Define, Form, Formula, Ground, GroundMode,
-    Ident, Program, Proposition, Reading, Sense, Sentence, Support,
+    parse_dollar_witness, Arg, At, Certify, Define, Form, Formula, Ground, GroundMode, Ident,
+    Program, Proposition, Reading, Sense, Sentence, Support,
 };
 
 mod compare;
@@ -420,6 +420,7 @@ pub(crate) fn compile_module_with_bindings(
                 senses.push(sense.clone());
             }
             Form::Define(_)
+            | Form::Requirement(_)
             | Form::Certify(_)
             | Form::Ground(_)
             | Form::Assume(_)
@@ -547,7 +548,7 @@ pub(crate) fn compile_module_with_bindings(
         &mut ctx,
     )?;
 
-    collect_local_heads(&program.forms, &declared, &sense_by_name, &defs.rules, &mut ctx)?;
+    collect_local_heads(&program.forms, &declared, &sense_by_name, &defs, &mut ctx)?;
 
     let mut assumptions = Vec::new();
     let claims = resolve_forms(
@@ -783,7 +784,7 @@ fn form_has_claim_or_assume(form: &Form) -> bool {
         Form::Assume(_) | Form::Certify(_) | Form::Ground(_) => true,
         Form::Detail(body) => contains_claim_or_assume(body),
         Form::Formula(formula) => formula_has_claim(formula),
-        Form::Name(_) | Form::Sense(_) | Form::Define(_) => false,
+        Form::Name(_) | Form::Sense(_) | Form::Define(_) | Form::Requirement(_) => false,
     }
 }
 
@@ -997,7 +998,7 @@ fn collect_defines(
     let mut local_rules = HashMap::new();
     let mut rule_order = Vec::new();
     for form in forms {
-        let Form::Define(Define::Rule {
+        let Form::Define(Define {
             sense: sense_ident,
             params,
             body,
@@ -1049,9 +1050,13 @@ fn collect_defines(
     let mut local_constraints = HashMap::new();
     let mut constraint_order = Vec::new();
     for form in forms {
-        let Form::Define(Define::Constraint { name, body, .. }) = form else {
+        let Form::Requirement(req) = form else {
             continue;
         };
+        let Some(name) = &req.name else {
+            continue;
+        };
+        let body = &req.body;
         if names.contains(name) || senses.contains_key(name) {
             return Err(CompileError {
                 message: format!("`{name}` is already declared as a name or sense"),
@@ -1063,7 +1068,7 @@ fn collect_defines(
         };
         if local_constraints.contains_key(&key) || defs.constraints.contains_key(&key) {
             return Err(CompileError {
-                message: format!("duplicate definition of `{name}`"),
+                message: format!("duplicate requirement `{name}`"),
             });
         }
         let (resolved_body, sentence) = match body {
@@ -1086,7 +1091,7 @@ fn collect_defines(
                 if matches!(&resolved_body, DefinedBody::And(xs) | DefinedBody::Or(xs) if xs.is_empty())
                 {
                     return Err(CompileError {
-                        message: format!("`define` body for `{name}` cannot be empty"),
+                        message: format!("`requirement` body for `{name}` cannot be empty"),
                     });
                 }
                 let text = render_defined_body(&resolved_body, &[], false, false)?;
@@ -1108,11 +1113,19 @@ fn collect_defines(
     let mut local_facts = HashMap::new();
     let mut fact_order = Vec::new();
     for form in forms {
-        let Form::Define(Define::Fact { sentence, .. }) = form else {
+        let Form::Requirement(req) = form else {
             continue;
         };
-        let (sentence, head_key) =
-            require_raw_sentence_with_key(sentence, names, senses, ctx, "`define` takes a sentence")?;
+        if req.name.is_some() {
+            continue;
+        }
+        let (sentence, head_key) = require_raw_sentence_with_key(
+            &req.body,
+            names,
+            senses,
+            ctx,
+            "`requirement` takes a closed sentence",
+        )?;
         if let Some((ident_display, key)) = head_key {
             if defs.rules.contains_key(&key) {
                 return Err(CompileError {
@@ -1122,7 +1135,7 @@ fn collect_defines(
         }
         if local_facts.contains_key(&sentence.text) || defs.facts.contains_key(&sentence.text) {
             return Err(CompileError {
-                message: format!("duplicate definition of `{}`", sentence.text),
+                message: format!("duplicate requirement `{}`", sentence.text),
             });
         }
         defs.facts.insert(sentence.text.clone(), sentence.clone());
@@ -1366,68 +1379,72 @@ fn collect_certifies(
         let Form::Certify(certify) = form else {
             continue;
         };
-        match &certify.head {
-            CertifyHead::Name(ident) => {
-                let Some((key, _)) =
-                    resolve_constraint_ident(ident, constraints, constraint_names, ctx.imports)?
-                else {
-                    continue;
-                };
-                if !local_seen.insert(key.clone()) {
-                    return Err(CompileError {
-                        message: format!("duplicate `certify` for `{}`", ident.display()),
-                    });
-                }
-                let cert_id = if scope_prefix.is_empty() {
-                    format!("certify:{}", key.display())
-                } else {
-                    format!("certify:{scope_prefix}:{}", key.display())
-                };
-                certifies.insert(
-                    key.clone(),
-                    CertifyRule {
-                        cert_id: cert_id.clone(),
-                        certificate: Vec::new(),
-                        assumptions: Vec::new(),
-                    },
-                );
-                local.push((key, cert_id));
+        let Formula::Apply {
+            reading: Reading::Sense(ident),
+            args,
+            at,
+        } = &certify.head
+        else {
+            continue;
+        };
+        if let Some((key, _)) =
+            resolve_constraint_ident(ident, constraints, constraint_names, ctx.imports)?
+        {
+            if !args.is_empty() {
+                return Err(arity_error(
+                    &format!("`{}`", ident.display()),
+                    &[],
+                    args.len(),
+                ));
             }
-            CertifyHead::Formula(Formula::Apply {
-                reading: Reading::Sense(ident),
-                args,
-                at,
-            }) => {
-                let (key, sense) = resolve_sense_with_key(ident, senses, ctx.imports)?;
-                if !defines.contains_key(&key) {
-                    continue;
-                }
-                let _params = extract_certify_params(args, &sense, ident)?;
-                if sense.holes.is_empty() {
-                    note(ctx, ident, Place::Sentence, *at);
-                }
-                if !local_seen.insert(key.clone()) {
-                    return Err(CompileError {
-                        message: format!("duplicate `certify` for `{}`", ident.display()),
-                    });
-                }
-                let cert_id = if scope_prefix.is_empty() {
-                    format!("certify:{}", key.display())
-                } else {
-                    format!("certify:{scope_prefix}:{}", key.display())
-                };
-                certifies.insert(
-                    key.clone(),
-                    CertifyRule {
-                        cert_id: cert_id.clone(),
-                        certificate: Vec::new(),
-                        assumptions: Vec::new(),
-                    },
-                );
-                local.push((key, cert_id));
+            if !local_seen.insert(key.clone()) {
+                return Err(CompileError {
+                    message: format!("duplicate `certify` for `{}`", ident.display()),
+                });
             }
-            CertifyHead::Formula(_) => continue,
+            let cert_id = if scope_prefix.is_empty() {
+                format!("certify:{}", key.display())
+            } else {
+                format!("certify:{scope_prefix}:{}", key.display())
+            };
+            certifies.insert(
+                key.clone(),
+                CertifyRule {
+                    cert_id: cert_id.clone(),
+                    certificate: Vec::new(),
+                    assumptions: Vec::new(),
+                },
+            );
+            local.push((key, cert_id));
+            continue;
         }
+        let (key, sense) = resolve_sense_with_key(ident, senses, ctx.imports)?;
+        if !defines.contains_key(&key) {
+            continue;
+        }
+        let _params = extract_certify_params(args, &sense, ident)?;
+        if sense.holes.is_empty() {
+            note(ctx, ident, Place::Sentence, *at);
+        }
+        if !local_seen.insert(key.clone()) {
+            return Err(CompileError {
+                message: format!("duplicate `certify` for `{}`", ident.display()),
+            });
+        }
+        let cert_id = if scope_prefix.is_empty() {
+            format!("certify:{}", key.display())
+        } else {
+            format!("certify:{scope_prefix}:{}", key.display())
+        };
+        certifies.insert(
+            key.clone(),
+            CertifyRule {
+                cert_id: cert_id.clone(),
+                certificate: Vec::new(),
+                assumptions: Vec::new(),
+            },
+        );
+        local.push((key, cert_id));
     }
     Ok(local)
 }
@@ -1559,7 +1576,7 @@ fn collect_local_heads(
     forms: &[Form],
     names: &HashSet<String>,
     senses: &HashMap<String, (SenseKey, Sense)>,
-    rules: &HashMap<SenseKey, ResolvedDefine>,
+    defs: &Defs,
     ctx: &mut Ctx<'_>,
 ) -> Result<(), CompileError> {
     for form in forms {
@@ -1576,30 +1593,41 @@ fn collect_local_heads(
             }
             Form::Formula(formula) => collect_claimed_heads(formula, names, senses, ctx)?,
             Form::Certify(certify) => {
-                if let CertifyHead::Formula(formula) = &certify.head {
-                    let is_rule = match formula {
-                        Formula::Apply {
-                            reading: Reading::Sense(ident),
-                            ..
-                        } => resolve_sense_with_key(ident, senses, ctx.imports)
-                            .is_ok_and(|(key, _)| rules.contains_key(&key)),
-                        _ => false,
-                    };
-                    if !is_rule {
-                        let sentence = require_raw_sentence(
-                            formula,
-                            names,
-                            senses,
-                            ctx,
-                            "`certify` takes a defined sense, name, or fact",
-                        )?;
-                        ctx.claimed.insert(sentence.text);
+                let is_rule_or_requirement = match &certify.head {
+                    Formula::Apply {
+                        reading: Reading::Sense(ident),
+                        ..
+                    } => {
+                        resolve_constraint_ident(
+                            ident,
+                            &defs.constraints,
+                            &defs.constraint_names,
+                            ctx.imports,
+                        )
+                        .is_ok_and(|found| found.is_some())
+                            || resolve_sense_with_key(ident, senses, ctx.imports)
+                                .is_ok_and(|(key, _)| defs.rules.contains_key(&key))
                     }
+                    _ => false,
+                };
+                if !is_rule_or_requirement {
+                    let sentence = require_raw_sentence(
+                        &certify.head,
+                        names,
+                        senses,
+                        ctx,
+                        "`certify` heads a defined sense, requirement, or fact",
+                    )?;
+                    ctx.claimed.insert(sentence.text);
                 }
                 collect_claimed_heads(&certify.support, names, senses, ctx)?;
             }
             Form::Ground(ground) => collect_claimed_heads(&ground.support, names, senses, ctx)?,
-            Form::Name(_) | Form::Sense(_) | Form::Define(_) | Form::Detail(_) => {}
+            Form::Name(_)
+            | Form::Sense(_)
+            | Form::Define(_)
+            | Form::Requirement(_)
+            | Form::Detail(_) => {}
         }
     }
     Ok(())
@@ -1652,7 +1680,7 @@ fn resolve_forms(
     let mut claims = Vec::new();
     for form in forms {
         match form {
-            Form::Name(_) | Form::Sense(_) | Form::Define(_) => {}
+            Form::Name(_) | Form::Sense(_) | Form::Define(_) | Form::Requirement(_) => {}
             Form::Assume(sentence) => {
                 let text = require_raw_sentence(
                     sentence,
@@ -1711,25 +1739,31 @@ fn resolve_certify(
     scope_prefix: &str,
     ctx: &mut Ctx<'_>,
 ) -> Result<Proposition, CompileError> {
-    let formula = match &certify.head {
-        CertifyHead::Name(ident) => {
-            let Some((key, constraint)) = resolve_constraint_ident(
-                ident,
-                &defs.constraints,
-                &defs.constraint_names,
-                ctx.imports,
-            )?
-            else {
-                return Err(CompileError {
-                    message: format!("`{}` cannot be certified without a `define`", ident.display()),
-                });
-            };
+    if let Formula::Apply {
+        reading: Reading::Sense(ident),
+        args,
+        at,
+    } = &certify.head
+    {
+        if let Some((key, constraint)) = resolve_constraint_ident(
+            ident,
+            &defs.constraints,
+            &defs.constraint_names,
+            ctx.imports,
+        )? {
+            if !args.is_empty() {
+                return Err(arity_error(
+                    &format!("`{}`", ident.display()),
+                    &[],
+                    args.len(),
+                ));
+            }
             let cert_id = if scope_prefix.is_empty() {
                 format!("certify:{}", key.display())
             } else {
                 format!("certify:{scope_prefix}:{}", key.display())
             };
-            let label = format!("certify {}", ident.display());
+            let label = format!("certify ({})", ident.display());
             let target = Sentence {
                 text: format!("{}.", constraint.sentence.text.trim_end_matches('.')),
                 grounded: format!("{}.", constraint.sentence.grounded.trim_end_matches('.')),
@@ -1758,15 +1792,6 @@ fn resolve_certify(
                 imported,
             });
         }
-        CertifyHead::Formula(formula) => formula,
-    };
-
-    if let Formula::Apply {
-        reading: Reading::Sense(ident),
-        args,
-        at,
-    } = formula
-    {
         let (key, sense) = resolve_sense_with_key(ident, senses, ctx.imports)?;
         if let Some(def) = defs.rules.get(&key) {
             let params = extract_certify_params(args, &sense, ident)?;
@@ -1809,18 +1834,18 @@ fn resolve_certify(
     }
 
     let (sentence, head_key) = require_raw_sentence_with_key(
-        formula,
+        &certify.head,
         names,
         senses,
         ctx,
-        "`certify` takes a defined sense, name, or fact",
+        "`certify` heads a defined sense, requirement, or fact",
     )?;
     if !defs.facts.contains_key(&sentence.text) {
         let what = head_key
             .map(|(display, _)| display)
             .unwrap_or_else(|| sentence.text.clone());
         return Err(CompileError {
-            message: format!("`{what}` cannot be certified without a `define`"),
+            message: format!("`{what}` cannot be certified without a `define` or `requirement`"),
         });
     }
     let support = match &certify.support {
@@ -2335,7 +2360,7 @@ fn resolve_detail(
         &mut defs.grounds,
         ctx,
     )?;
-    collect_local_heads(body, &names, &senses, &defs.rules, ctx)?;
+    collect_local_heads(body, &names, &senses, &defs, ctx)?;
     let body = resolve_forms(
         body,
         &names,
@@ -2405,6 +2430,31 @@ fn resolve(
             message: "`spec` is only allowed as the body of `define`".into(),
         }),
         Formula::Apply { reading, args, at } => {
+            if let Reading::Sense(ident) = reading {
+                if let Some((_, constraint)) = resolve_constraint_ident(
+                    ident,
+                    &defs.constraints,
+                    &defs.constraint_names,
+                    ctx.imports,
+                )? {
+                    if !args.is_empty() {
+                        return Err(arity_error(
+                            &format!("`{}`", ident.display()),
+                            &[],
+                            args.len(),
+                        ));
+                    }
+                    if ctx.assumed.contains(&constraint.sentence.text)
+                        || ctx.claimed.contains(&constraint.sentence.text)
+                    {
+                        return Ok(Proposition::Sentence(constraint.sentence.clone()));
+                    }
+                    return Ok(Proposition::Defined {
+                        sentence: constraint.sentence.clone(),
+                        body: Box::new(Proposition::And(Vec::new())),
+                    });
+                }
+            }
             let mut arg_spellings = Vec::with_capacity(args.len());
             for arg in args {
                 arg_spellings.push(resolve_arg(arg, names, senses, ctx)?);
@@ -2585,12 +2635,19 @@ fn require_raw_sentence_with_key(
 ) -> Result<(Sentence, Option<(String, SenseKey)>), CompileError> {
     if matches!(
         formula,
-        Formula::Exists { .. }
+        Formula::And(_)
+            | Formula::Or(_)
+            | Formula::Exists { .. }
             | Formula::Forall { .. }
             | Formula::Implies { .. }
             | Formula::Not(_)
     ) {
         let body = resolve_define_body(formula, &[], &[], names, senses, ctx)?;
+        if matches!(&body, DefinedBody::And(xs) | DefinedBody::Or(xs) if xs.is_empty()) {
+            return Err(CompileError {
+                message: "compound sentence cannot be empty".into(),
+            });
+        }
         let text = render_defined_body(&body, &[], false, false)?;
         let grounded = render_defined_body(&body, &[], true, false)?;
         let sentence = Sentence { text, grounded };
@@ -3108,6 +3165,7 @@ pub fn extend_scope(
                 senses.insert(sense.name.clone(), sense.clone());
             }
             Form::Define(_)
+            | Form::Requirement(_)
             | Form::Certify(_)
             | Form::Ground(_)
             | Form::Assume(_)
@@ -3168,6 +3226,7 @@ fn extend_scope_with_keys(
                 );
             }
             Form::Define(_)
+            | Form::Requirement(_)
             | Form::Certify(_)
             | Form::Ground(_)
             | Form::Assume(_)
@@ -3948,8 +4007,7 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
     (or
       ("{c} has lifetime sales > $25 million" c)
       ("{c} has > 1000 seats" c))))
-(ground (high_value c)
-  (witness "out.csv")
+(ground (implies (witness "out.csv") (high_value c))
   (witness "run.py"))
 "#,
         );
@@ -3970,8 +4028,7 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
             r#"
 (sense owns "{c} owns {a}")
 (define (owns c a) ("{c} is the billing owner of {a}" c a))
-(ground (owns customer account)
-  (witness "owners.csv")
+(ground (implies (witness "owners.csv") (owns customer account))
   (witness "export.py"))
 "#,
         );
@@ -3987,7 +4044,7 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
             &parse(
                 r#"
 (sense hv "{c} is high value")
-(ground (hv c) (witness "out.csv") (witness "run.py"))
+(ground (implies (witness "out.csv") (hv c)) (witness "run.py"))
 "#,
             )
             .unwrap(),
@@ -4009,8 +4066,8 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
 (name Merger)
 (name Dividend)
 (sense is_a "{X} is a sub-type of {Y}")
-(define (is_a Merger CorporateAction))
-(define (is_a Dividend CorporateAction))
+(requirement (is_a Merger CorporateAction))
+(requirement (is_a Dividend CorporateAction))
 (and (is_a Merger CorporateAction) (is_a Dividend CorporateAction))
 "#,
         );
@@ -4035,14 +4092,14 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
 (name CorporateAction)
 (name Merger)
 (sense is_a "{X} is a sub-type of {Y}")
-(define (is_a Merger CorporateAction))
-(define (is_a Merger CorporateAction))
+(requirement (is_a Merger CorporateAction))
+(requirement (is_a Merger CorporateAction))
 "#,
             )
             .unwrap(),
         )
         .unwrap_err();
-        assert!(dup.message.contains("duplicate definition"), "{dup}");
+        assert!(dup.message.contains("duplicate requirement"), "{dup}");
     }
 
     #[test]
@@ -4066,12 +4123,10 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
     (converts_from ca a)
     (not (exists [cancel] (ca_canceled_by ca cancel)))))
 
-(ground (canceled t)
-  (witness "erased.csv")
+(ground (implies (witness "erased.csv") (canceled t))
   (witness "cancel_chains.py"))
 
-(ground (acts_on ca a)
-  (witness "acts.csv")
+(ground (implies (witness "acts.csv") (acts_on ca a))
   (witness "corp_actions.py"))
 
 (claim (exists [n] (and (stacked_cancels Tx1 n) (is_odd n)))
@@ -4156,16 +4211,20 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
 (sense yields "{ca} yields {ef}")
 (sense cancels "{ef} cancels {t}")
 (define (affects ca t) (raw_affects ca t))
-(define yields_exchange_from
+(requirement yields_exchange_from
   (forall [ca t]
     (implies (affects ca t)
       (exists [ef] (and (yields ca ef) (cancels ef t))))))
-(define (forall [x] (implies ("{x} is positive" x) ("{x} is non-negative" x))))
+(requirement (forall [x] (implies ("{x} is positive" x) ("{x} is non-negative" x))))
+(requirement (or ("{x} is positive" A) ("{x} is non-negative" A)))
 (certify (affects ca t) (witness "affects.py"))
-(certify yields_exchange_from (witness "exchange.py"))
+(certify (yields_exchange_from) (witness "exchange.py"))
 (certify (forall [x] (implies ("{x} is positive" x) ("{x} is non-negative" x)))
   (witness "math.py"))
+(certify (or ("{x} is positive" A) ("{x} is non-negative" A))
+  (witness "math.py"))
 (implies ("{x} is positive" A) ("{x} is non-negative" A))
+(and (yields_exchange_from))
 "#,
         );
 
@@ -4178,7 +4237,7 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
         else {
             panic!("expected Cert for yields_exchange_from");
         };
-        assert_eq!(label, "certify yields_exchange_from");
+        assert_eq!(label, "certify (yields_exchange_from)");
         assert_eq!(
             targets.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(),
             vec![
@@ -4199,17 +4258,35 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
 
         assert_eq!(
             c.claims[3],
+            Proposition::Claim {
+                sentence: "A is positive or A is non-negative".into(),
+                support: Support::Witness {
+                    paths: vec!["math.py".into()],
+                },
+            }
+        );
+
+        assert_eq!(
+            c.claims[4],
             Proposition::Or(vec![
                 Proposition::Not(Box::new(Proposition::Sentence("A is positive".into()))),
                 Proposition::Sentence("A is non-negative".into()),
             ])
         );
 
+        assert_eq!(
+            c.claims[5],
+            Proposition::And(vec![Proposition::Defined {
+                sentence: "for all ca and t, if ca affects t, then there exists ef such that (ca yields ef and ef cancels t)".into(),
+                body: Box::new(Proposition::And(Vec::new())),
+            }])
+        );
+
         let shadowed = compile(
             &parse(
                 r#"
 (sense p "{x} holds")
-(define bad (forall [x] (forall [x] (p x))))
+(requirement bad (forall [x] (forall [x] (p x))))
 "#,
             )
             .unwrap(),
@@ -4224,9 +4301,9 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
             r#"
 (sense pagerank "{v} has PageRank score {r} in {g}")
 (define (pagerank v r g) (spec "specs/pagerank.lean"))
-(define pr_props (spec "specs/pagerank.lean"))
+(requirement pr_props (spec "specs/pagerank.lean"))
 (certify (pagerank v r g) (witness "pagerank.py"))
-(certify pr_props (witness "pagerank.py"))
+(certify (pr_props) (witness "pagerank.py"))
 "#,
         );
         let Proposition::Cert {
@@ -4310,8 +4387,7 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
 (sense active "{c} is active")
 (define (active c) ("{c} has an order" c))
 (assume ("snapshot taken on {d}" $run_date))
-(ground (active c)
-  (witness $run/out.csv)
+(ground (implies (witness $run/out.csv) (active c))
   (and
     ("snapshot taken on {d}" $run_date)
     (claim "query writes out.csv" (witness "query.sql"))))

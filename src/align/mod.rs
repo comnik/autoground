@@ -88,6 +88,7 @@ fn declarations(
             }
             Form::Detail(body) => declarations(body, term_senses, names, senses, terms),
             Form::Define(_)
+            | Form::Requirement(_)
             | Form::Certify(_)
             | Form::Ground(_)
             | Form::Assume(_)
