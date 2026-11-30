@@ -102,8 +102,7 @@ mathematical objects, or things in the real world. They are the nodes in a menta
 ```
 
 A `$`-prefixed name declares a top-level runtime parameter whose value is substituted when
-`autoground check` runs (via `--bind KEY=VALUE` or `--params file.json`). For `autoground
-align`, an unbound `$` name stays symbolic (`$customer`).
+`autoground check` runs (via `--bind KEY=VALUE` or `--params file.json`).
 
 ```brief
 (name $customer)

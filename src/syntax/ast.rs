@@ -56,7 +56,7 @@ impl Eq for At {}
 
 /// A filled sentence.
 ///
-/// `text` is what a report, a citation, and an alignment use. `grounded` is
+/// `text` is what a report or citation uses. `grounded` is
 /// what the judge is asked. A term puts its name in `text` and its reading
 /// in `grounded`.
 #[derive(Debug, Clone, PartialEq, Eq)]

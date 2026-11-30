@@ -4,9 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use autoground::align::{lower_mermaid, mismatch, model_of};
 use autoground::check::{self, write_report, BoundWitnesses, DEFAULT_BODY_BYTES};
-use autoground::compiler::{link_parts, link_parts_with_bindings, Vocabulary};
+use autoground::compiler::{link_parts_with_bindings, Vocabulary};
 use autoground::log::{Log, DEFAULT_TRACE_DIR};
 use autoground::oracle::jev::DEFAULT_RUN_COST_CENTS;
 use autoground::oracle::{JevOracle, Oracle, Usage, UsageRecord};
@@ -14,8 +13,8 @@ use autoground::prepare;
 use autoground::report::json as report_json;
 use autoground::report::summary::{print_assumptions, print_file_line, print_run_summary};
 use autoground::{
-    brief_source, compare_against_with_bindings, compile, compile_with_bindings, display_path,
-    parse, scan_briefs, scan_namespaces, Proposition,
+    brief_source, compare_against_with_bindings, compile_with_bindings, display_path, parse,
+    scan_briefs, scan_namespaces, Proposition,
 };
 use clap::{Parser, Subcommand};
 use serde_json::json;
@@ -85,29 +84,6 @@ enum Commands {
         #[arg(long, value_name = "FILE")]
         params: Option<PathBuf>,
     },
-    /// Compare the names, senses, and statements of two briefs for consistency.
-    ///
-    /// Each argument is a `.brief` file, a Markdown file of `brief` blocks, a `.mmd`
-    /// flowchart, or brief source. A flowchart's node labels are names. A label resolves to
-    /// a nullary sense used as a term, so the picture keeps the bare label. An edge labeled
-    /// with a sense name is that sense applied to its endpoints. A leading `not ` is
-    /// refused. Any other edge label is the wording between the two names. A `%%` line that
-    /// starts with `(` is brief source, which is how a picture carries a sense template.
-    ///
-    /// Exit status is 1 when a name, a sense, or a statement is on only one side. The
-    /// oracle is not asked.
-    ///
-    /// Examples:
-    ///
-    /// autoground align model.brief picture.mmd
-    ///
-    /// autoground align model.brief notes.md
-    Align {
-        /// A `.brief` file, Markdown `brief` blocks, a `.mmd` flowchart, or brief source.
-        left: String,
-        /// A `.brief` file, Markdown `brief` blocks, a `.mmd` flowchart, or brief source.
-        right: String,
-    },
     /// Map other autoground targets to a directory.
     ///
     /// `transcript` writes one file per tool call. `diff` writes one file per `git diff`
@@ -161,10 +137,6 @@ fn main() -> ExitCode {
             &bind,
             params.as_deref(),
         ) {
-            Ok(code) => ExitCode::from(code),
-            Err(err) => fail(err),
-        },
-        Commands::Align { left, right } => match align_cmd(&left, &right) {
             Ok(code) => ExitCode::from(code),
             Err(err) => fail(err),
         },
@@ -810,27 +782,6 @@ fn common_ancestor(left: &Path, right: &Path) -> PathBuf {
     }
 }
 
-fn align_cmd(left: &str, right: &str) -> Result<u8, Box<dyn std::error::Error>> {
-    let left = load_model(left)?;
-    let right = load_model(right)?;
-    match mismatch(&left, &right) {
-        None => Ok(0),
-        Some(report) => {
-            print!("{report}");
-            Ok(1)
-        }
-    }
-}
-
-fn load_model(input: &str) -> Result<autoground::align::Model, Box<dyn std::error::Error>> {
-    let src = align_source(input)?;
-    let program = parse(&src)?;
-    let base = brief_dir(input);
-    let scan_root = namespace_root(&base);
-    let (compiled, _) = compile_linked(&program, input, &scan_root)?;
-    Ok(model_of(&program, &compiled))
-}
-
 fn namespace_root(base: &Path) -> PathBuf {
     let canon = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
     for ancestor in canon.ancestors() {
@@ -847,22 +798,6 @@ fn namespace_root(base: &Path) -> PathBuf {
     base.to_path_buf()
 }
 
-/// `.mmd` lowers to a brief. Every other model is read the way `check` reads it.
-fn align_source(input: &str) -> Result<String, Box<dyn std::error::Error>> {
-    let path = Path::new(input);
-    if has_ext(path, "mmd") {
-        if !path.is_file() {
-            return Err(format!("model file not found: {input}").into());
-        }
-        let text = std::fs::read_to_string(path)?;
-        return match lower_mermaid(&text) {
-            Ok(brief) => Ok(brief),
-            Err(err) => Err(format!("{err} in {input}").into()),
-        };
-    }
-    model_source(input)
-}
-
 fn load_compiled_with_bindings(
     input: &str,
     base: &Path,
@@ -870,23 +805,15 @@ fn load_compiled_with_bindings(
 ) -> Result<(String, autoground::Program, autoground::Compiled), Box<dyn std::error::Error>> {
     let src = model_source(input)?;
     let program = parse(&src)?;
-    let (compiled, _) = compile_linked_with_bindings(&program, input, base, Some(bindings))?;
+    let (compiled, _) = compile_linked_with_bindings(&program, input, base, bindings)?;
     Ok((src, program, compiled))
-}
-
-fn compile_linked(
-    program: &autoground::Program,
-    input: &str,
-    base: &Path,
-) -> Result<(autoground::Compiled, Vocabulary), Box<dyn std::error::Error>> {
-    compile_linked_with_bindings(program, input, base, None)
 }
 
 fn compile_linked_with_bindings(
     program: &autoground::Program,
     input: &str,
     base: &Path,
-    bindings: Option<&HashMap<String, String>>,
+    bindings: &HashMap<String, String>,
 ) -> Result<(autoground::Compiled, Vocabulary), Box<dyn std::error::Error>> {
     if program
         .namespace
@@ -896,20 +823,14 @@ fn compile_linked_with_bindings(
         let files = scan_namespaces(base)?;
         let entry = Path::new(input);
         let entry_path = entry.is_file().then(|| display_path(base, entry));
-        match bindings {
-            Some(map) => Ok(link_parts_with_bindings(
-                program,
-                entry_path.as_deref(),
-                &files,
-                map,
-            )?),
-            None => Ok(link_parts(program, entry_path.as_deref(), &files)?),
-        }
+        Ok(link_parts_with_bindings(
+            program,
+            entry_path.as_deref(),
+            &files,
+            bindings,
+        )?)
     } else {
-        match bindings {
-            Some(map) => Ok((compile_with_bindings(program, map)?, Vocabulary::none())),
-            None => Ok((compile(program)?, Vocabulary::none())),
-        }
+        Ok((compile_with_bindings(program, bindings)?, Vocabulary::none()))
     }
 }
 
@@ -958,7 +879,6 @@ mod tests {
                 PrepareKind::Diff { .. } => panic!("diff"),
             },
             Commands::Check { .. } => panic!("check"),
-            Commands::Align { .. } => panic!("align"),
         }
 
         let diff = Cli::try_parse_from([
@@ -983,7 +903,6 @@ mod tests {
                 _ => panic!("diff"),
             },
             Commands::Check { .. } => panic!("check"),
-            Commands::Align { .. } => panic!("align"),
         }
     }
 

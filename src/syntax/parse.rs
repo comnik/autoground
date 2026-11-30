@@ -1324,11 +1324,6 @@ fn reject_reserved(s: &Sexp, spelling: &str) -> Result<(), ParseError> {
     }
 }
 
-/// A spelling that can be declared with `(name …)` or `(sense …)`.
-pub(crate) fn is_declared_name(spelling: &str) -> bool {
-    is_clojure_identifier(spelling) && !is_reserved_word(spelling)
-}
-
 /// Parse a `$` witness reference:
 /// - `"$"` → `Some(("", None))` (unnamed default file)
 /// - `"$diff"` → `Some(("diff", None))` (named file binding)

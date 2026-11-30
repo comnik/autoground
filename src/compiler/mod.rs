@@ -4397,7 +4397,7 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
         )
         .unwrap();
 
-        // Bare compile leaves `$` names symbolic (for align / static inspection).
+        // Bare compile leaves `$` names symbolic (for static inspection).
         let symbolic = compile(&program).unwrap();
         assert_eq!(symbolic.assumptions, vec!["snapshot taken on $run_date"]);
 
