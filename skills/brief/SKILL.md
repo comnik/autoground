@@ -1,35 +1,56 @@
 ---
 name: brief
-description: Document, validate, and visualize conceptual models of any aspect of a codebase the user is interested in. Use when the user runs /brief.
+description: Build and verify a grounded explanation or conceptual model of any aspect of a codebase the user is interested in. Use when the user runs /brief.
 argument-hint: "[instructions]"
 disable-model-invocation: true
 compatibility: Requires the autoground CLI on PATH.
 license: MIT
 ---
 
-At the speed agents are moving, any dormant misunderstandings between collaborators get amplified much more quickly than before. Different terminology for the same concept leaks into the codebase at every level of granularity. As a result, everyone's mental model of the system ends up drifting from the conceptual model that is actually  implemented.
+At the speed agents are moving, any dormant misunderstandings between collaborators get amplified much more quickly than before. Different terminology for the same concept leaks into the codebase at every level of granularity. As a result, everyone's mental model of the system ends up drifting from the conceptual model that is actually implemented.
 
-Help the user realign their mental model with the current state of the codebase, by creating a `brief` (explained below) according to their instructions. Users will instruct about the concepts and relationships they want captured in the brief. Unless explicitly asked, don't include information about other concepts or relationships that exist in the codebase.
+Help the user realign their mental model with the current state of the codebase by producing a grounded explanation backed by a verified `brief`.
 
-Use the `autoground check` utility to validate your brief. Iterate until all claims are verified. A detail is verified when its body is. If you notice that a claim made by the user is incorrect, report this misalignment back to them. Remember, the goal is not to get your brief to pass, but to accurately capture the state of the codebase. If you are struggling to get a brief accepted, recheck your own assumptions.
+## Workflow
 
-Once you have a valid brief, follow the users instructions as to how best to present it. Default to presenting a mermaid diagram embedded in a self-contained HTML file and rendered with https://pele.run/. Use `autoground align` to validate that the diagram accurately reflects the brief. Iterate on the diagram until it is accepted. Again, the goal is not to trick the judge, its to build an understanding of reality.
+### 1. Explore and draft unaided first
 
+Before writing any `brief` syntax, explore the codebase broadly enough to answer the user's question thoroughly and at the right level of abstraction.
+
+Draft your explanation in natural language first. Prioritize clarity, conceptual framing, and completeness—covering architecture, invariants, lifecycles, and edge cases.
+
+### 2. Distill into a `brief` and ground it
+
+Translate the substantive claims from your draft into a `.brief` file (refer to `references/` for documentation of the brief language) and validate it with `autoground check`.
+
+- **No silent weakening:** every substantive factual claim in your final explanation must either pass `autoground check` or be weakened to an `(assume ...)`. Call out assumptions to the user.
+- **Treat failures as findings:** when a drafted claim fails `autoground check`, re-read the code and check your own assumptions. If the draft was imprecise or wrong, fix both the brief and your explanation. If the user's prompt contained a false premise, report that misalignment explicitly.
+- **Bridge abstractions instead of flattening them:** keep high-level conceptual terms in your explanation and top-level brief claims, and use nullary senses and `(detail ...)` scopes to ground them down to concrete code identifiers and source witnesses. Keep the *user-facing explanation* focused, while letting the brief hold whatever detail it needs to discharge the full argument.
+
+### 3. Pressure-test for completeness
+
+`autoground check` verifies soundness (what you said is true), not completeness (what you left out). Once your brief passes, actively pressure-test its key concepts, relationships, and invariants within the scope of the user's question:
+
+- **Exhaustiveness:** are there other callers, writers, state transitions, entry points, or variants not mentioned?
+- **Exceptions and boundaries:** when does a stated relationship *not* hold? Are there special cases, overrides, or error paths?
+- **Terminology drift:** does the codebase use a different name for the same concept elsewhere, or reuse the same name to mean something subtly different?
+
+When the topic spans multiple modules or files, consider spawning focused research subagents in parallel to investigate specific completeness questions (e.g., *"what are all callers or mutators of X?"*, *"what exceptions bypass Y?"*). Ground any newly discovered facts—including exhaustiveness or negative claims where helpful—into the brief and re-run `autoground check`.
+
+### 4. Present in the conversation
+
+Present the revised, grounded explanation directly in chat in whatever format best fits the user's question and instructions (usually concise prose, tables, or inline diagrams when helpful).
+
+Include:
+- **The `.brief` path** so the user can inspect it or re-run `autoground check`.
+- **What verification caught:** briefly call out any initial assumptions or draft claims that `autoground check` or pressure-testing falsified or refined—along with any claims that could not be verified, any `assume`s used, and any terminology mismatches with the user's prompt. This can be immensly important for the user to trust the explanation.
 
 ## Guidelines for writing an effective brief
 
-Refer to the `references/` directory for documentation of the brief language.
+Refer to `references/` for documentation of the brief language.
 
-The whole point of a brief is to iteratively align on a shared mental model. Aligning mental models requires using the same name for things that relate in the same way. Consistent terminology throughout is essential. Always default to using actual names from the codebase. Always use the same name to refer to the same concept. If you notice the user using a different name for a concept, point it out and ask for clarification.
-
-The human brain pays a tax for every name it has to hold in working memory. If a brief grows past ten names, see if you can collapse some of the details into `(detail)` scopes. Identify separate themes in the brief and check with the user if they'd like to focus on a particular one. 
-
-Sometimes it is unavoidable to introduce a new name, to refer to a concept that does not have a clear existing name in the codebase, or to talk about a real concept at a higher level, such as referring to specific data structures as "messages" or "state". Refer to the documentation, which explains how to use nullary senses to capture such definitions.
-
-Strongly prefer using source files as witnesses. Derived documentation in e.g. markdown files should only be used cautiously, as it may not accurately reflect the current state of the codebase. Best to call it out to the user if a non-source witness is needed.
-
-If `autoground check` doesn't accept your brief, break down your claims into smaller, more atomic propositions combined via `and`, `or`, or `not`. Use the opportunity to double check your own understanding. If you notice that you have to do unreasonable things to "trick" the judge, just surface that back to the user. The goal is building real understanding, not passing the check at all cost.
-
-Never use `assume` when making claims about the codebase, always use `claim` with a witness. `assume` is appropriate for user-provided principles. If you have to introduce an assumption to get a brief to validate, flag it with the user explicitly, as it may point out a gap in their understanding.
-
-Lastly, `autoground check` is not perfectly deterministic. A robust brief with the occasional near miss is expected and acceptable.
+- **Consistent terminology:** aligning mental models requires using the same name for things that relate in the same way. Tie concepts cleanly to actual names in the codebase where they exist, and use the same name for the same concept throughout. When introducing a higher-level conceptual name that has no single identifier in code, define it with a nullary sense. If the user uses a different name than the codebase, point it out.
+- **Prefer source witnesses:** strongly prefer source files as witnesses. Use derived documentation (e.g. markdown files) cautiously, as it may have drifted, and call it out to the user when a non-source witness is needed.
+- **Decompose rather than game the judge:** if `autoground check` rejects a claim, break it into smaller, more atomic propositions combined via `and`, `or`, `not`, or `(detail ...)`. Remember the goal is real understanding, not passing the check at all costs—if you have to contort wording to get a claim accepted, stop and surface that back to the user.
+- **Use `assume` sparingly and visibly:** never use `assume` for claims about the codebase; always use `claim` with a witness. Reserve `assume` for user-provided principles or explicit scope boundaries, and flag every `assume` to the user.
+- **Expect mild nondeterminism:** `autoground check` is not perfectly deterministic. A robust brief with the occasional near miss is expected and acceptable.
