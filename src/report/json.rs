@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value as Json};
 
+use crate::check::strategy::Verdict;
 use crate::check::{Failure, Node, Report};
 use crate::oracle::{Usage, UsageRecord};
 use crate::syntax::Program;
@@ -159,6 +160,9 @@ fn node_json(node: &Node, source: Option<&str>) -> Json {
     if let Some(failure) = &node.failure {
         out.insert("failure".into(), failure_json(failure));
     }
+    if let Some(verdict) = &node.verdict {
+        out.insert("oracle".into(), verdict_json(verdict));
+    }
     if !node.cites.is_empty() {
         out.insert("cites".into(), json!(node.cites));
     }
@@ -170,6 +174,16 @@ fn node_json(node: &Node, source: Option<&str>) -> Json {
     }
     if let Some(implication) = &node.implication {
         out.insert("implication".into(), node_json(implication, None));
+    }
+    Json::Object(out)
+}
+
+fn verdict_json(verdict: &Verdict) -> Json {
+    let mut out = Map::new();
+    out.insert("choice".into(), json!(verdict.kind.as_str()));
+    out.insert("confidence".into(), json!(verdict.confidence));
+    if let Some(probs) = &verdict.probabilities {
+        out.insert("probabilities".into(), json!(probs));
     }
     Json::Object(out)
 }
@@ -202,6 +216,9 @@ mod tests {
 
     #[test]
     fn check_report_serializes_verdict_failures_and_assumptions() {
+        use crate::check::strategy::VerdictKind;
+        use std::collections::BTreeMap;
+
         let src = "(claim \"a\" (witness \"f.txt\"))\n(claim \"b\" (witness \"g.txt\"))\n";
         let program = parse(src).unwrap();
         let report = Report {
@@ -210,6 +227,16 @@ mod tests {
                     text: "a".into(),
                     value: Value::True,
                     failure: None,
+                    verdict: Some(Verdict {
+                        kind: VerdictKind::Entailed,
+                        confidence: 0.96,
+                        probabilities: Some(BTreeMap::from([
+                            ("contradicted".into(), 0.01),
+                            ("entailed".into(), 0.98),
+                            ("neutral".into(), 0.01),
+                        ])),
+                        settled: Some(Value::True),
+                    }),
                     cites: vec!["f.txt".into()],
                     children: Vec::new(),
                     implication: None,
@@ -221,6 +248,7 @@ mod tests {
                     failure: Some(Failure::CertificateFailed {
                         cert: "certify:acme/pagerank".into(),
                     }),
+                    verdict: None,
                     cites: vec!["g.txt".into()],
                     children: Vec::new(),
                     implication: None,
@@ -245,6 +273,10 @@ mod tests {
         assert_eq!(doc["claims"][0]["value"], "true");
         assert_eq!(doc["claims"][0]["source"], "(claim \"a\" (witness \"f.txt\"))");
         assert!(doc["claims"][0].get("failure").is_none());
+        assert_eq!(doc["claims"][0]["oracle"]["choice"], "entailed");
+        assert_eq!(doc["claims"][0]["oracle"]["confidence"], 0.96);
+        assert_eq!(doc["claims"][0]["oracle"]["probabilities"]["entailed"], 0.98);
+        assert!(doc["claims"][1].get("oracle").is_none());
         assert_eq!(doc["claims"][1]["failure"]["kind"], "certificate_failed");
         assert_eq!(doc["claims"][1]["failure"]["cert"], "certify:acme/pagerank");
 

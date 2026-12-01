@@ -11,7 +11,7 @@ use crossterm::{
     style::{Attribute, Color, Print, ResetColor, SetAttribute, SetForegroundColor},
 };
 
-use crate::check::{Failure, Node, Report};
+use crate::check::{format_failure, Failure, Node, Report};
 use crate::syntax::ClauseSpan;
 use crate::value::Value;
 
@@ -194,7 +194,7 @@ fn notes_of(node: &Node, clause: &ClauseSpan, parent_holds: bool, out: &mut Vec<
         if let Some(failure) = failure_comment(node) {
             out.push(Note {
                 at: clause.span.start,
-                text: format!(";; {}", failure.label()),
+                text: format!(";; {}", format_failure(failure, node.verdict.as_ref())),
                 tone: note_tone(node.value),
             });
         }
@@ -375,6 +375,7 @@ mod tests {
             text: text.to_string(),
             value,
             failure,
+            verdict: None,
             cites: cites.iter().map(|cite| (*cite).to_string()).collect(),
             children: Vec::new(),
             implication: None,
@@ -387,6 +388,7 @@ mod tests {
             text: text.to_string(),
             value,
             failure: None,
+            verdict: None,
             cites: Vec::new(),
             children,
             implication: None,
@@ -399,6 +401,7 @@ mod tests {
             text: head.to_string(),
             value,
             failure: step.clone(),
+            verdict: None,
             cites: Vec::new(),
             children: body,
             implication: Some(Box::new(leaf(
@@ -618,6 +621,7 @@ mod tests {
                 text: "the premise holds".to_string(),
                 value: Value::True,
                 failure: None,
+                verdict: None,
                 cites: Vec::new(),
                 children: Vec::new(),
                 implication: None,
@@ -635,5 +639,44 @@ mod tests {
                 .iter()
                 .any(|piece| piece.tone == Tone::Assumed && piece.text.contains("assumed"))
         }));
+    }
+
+    #[test]
+    fn oracle_verdict_appears_in_failure_comment() {
+        use crate::check::strategy::{Verdict, VerdictKind};
+        use std::collections::BTreeMap;
+
+        let src = "(claim \"a\" (witness \"a.rs\"))\n(claim \"b\" (witness \"b.rs\"))\n";
+        let probs = BTreeMap::from([
+            ("entailed".to_string(), 0.89),
+            ("contradicted".to_string(), 0.09),
+            ("neutral".to_string(), 0.02),
+        ]);
+        let mut near_miss = leaf("a", Value::Unknown, Some(Failure::NotEntailed), &["a.rs"]);
+        near_miss.verdict = Some(Verdict {
+            kind: VerdictKind::Entailed,
+            confidence: 0.83,
+            probabilities: Some(probs),
+            settled: None,
+        });
+        let mut refuted = leaf("b", Value::False, Some(Failure::Contradicted), &["b.rs"]);
+        refuted.verdict = Some(Verdict {
+            kind: VerdictKind::Contradicted,
+            confidence: 0.94,
+            probabilities: None,
+            settled: Some(Value::False),
+        });
+        let rows = finished(
+            src,
+            &Report {
+                claims: vec![near_miss, refuted],
+            },
+        );
+        let text: Vec<_> = rows.iter().map(|row| row.plain()).collect();
+        assert_eq!(
+            text[0],
+            "  ;; not entailed (conf 0.83; e=0.89 c=0.09 n=0.02)"
+        );
+        assert_eq!(text[2], "  ;; contradicted (contradicted, conf 0.94)");
     }
 }

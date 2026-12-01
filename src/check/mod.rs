@@ -29,7 +29,7 @@ use crate::syntax::{parse_dollar_witness, GroundMode, Proposition, Sentence, Sup
 use crate::universe::{Filesystem, GivenFile, Universe, UniverseError};
 use crate::value::Value;
 
-use strategy::DefaultStrategy;
+use strategy::{DefaultStrategy, Verdict, VerdictKind};
 
 /// Largest body sent in one request.
 pub const DEFAULT_BODY_BYTES: usize = 128 * 1024;
@@ -90,6 +90,7 @@ pub struct Node {
     pub text: String,
     pub value: Value,
     pub failure: Option<Failure>,
+    pub verdict: Option<Verdict>,
     /// Paths, or part ids, that this judgement cites.
     pub cites: Vec<String>,
     pub children: Vec<Node>,
@@ -97,6 +98,33 @@ pub struct Node {
     pub implication: Option<Box<Node>>,
     /// The sentence was assumed. Check did not compare it to a file.
     pub assumed: bool,
+}
+
+pub(crate) fn format_failure(failure: &Failure, verdict: Option<&Verdict>) -> String {
+    let label = failure.label();
+    let Some(verdict) = verdict else {
+        return label;
+    };
+    if !matches!(failure, Failure::NotEntailed | Failure::Contradicted) {
+        return label;
+    }
+    if let Some(probs) = &verdict.probabilities {
+        if let (Some(e), Some(c), Some(n)) = (
+            probs.get("entailed"),
+            probs.get("contradicted"),
+            probs.get("neutral"),
+        ) {
+            return format!(
+                "{label} (conf {:.2}; e={e:.2} c={c:.2} n={n:.2})",
+                verdict.confidence
+            );
+        }
+    }
+    format!(
+        "{label} ({}, conf {:.2})",
+        verdict.kind.as_str(),
+        verdict.confidence
+    )
 }
 
 /// A checked brief.
@@ -514,7 +542,7 @@ fn write_node(node: &Node, indent: usize, out: &mut String) {
     out.push_str(&node.text);
     if let Some(failure) = &node.failure {
         out.push_str("  ;; ");
-        out.push_str(&failure.label());
+        out.push_str(&format_failure(failure, node.verdict.as_ref()));
     }
     out.push('\n');
     for cite in &node.cites {
@@ -1412,6 +1440,13 @@ fn push_tickets(work: &Work, tickets: &mut Vec<Ticket>) {
     }
 }
 
+struct LeafResult {
+    value: Value,
+    failure: Option<Failure>,
+    verdict: Option<Verdict>,
+    cites: Vec<String>,
+}
+
 /// A settled step, before lemma uses are filled in.
 ///
 /// A use names a detail that may be settled later in the brief, so its value
@@ -1424,8 +1459,7 @@ struct Judged {
     kind: Kind,
     children: Vec<Judged>,
     implication: Option<Box<Judged>>,
-    /// Set for a leaf. The triple is the value, the failure, and the cites.
-    leaf: Option<(Value, Option<Failure>, Vec<String>)>,
+    leaf: Option<LeafResult>,
 }
 
 fn settle(
@@ -1538,7 +1572,7 @@ fn eval_value(node: &Judged, lemmas: &HashMap<String, Value>) -> Value {
         Kind::Leaf => node
             .leaf
             .as_ref()
-            .map(|leaf| leaf.0)
+            .map(|leaf| leaf.value)
             .unwrap_or(Value::Unknown),
         Kind::Use => lemmas.get(&node.text).copied().unwrap_or(Value::Unknown),
         Kind::CertUse => node
@@ -1684,19 +1718,33 @@ fn render(
         .implication
         .as_ref()
         .map(|step| Box::new(render(step, lemmas, cert_roots)));
-    let (failure, cites) = match node.kind {
-        Kind::Claim | Kind::Cert => (claim_failure(node, lemmas, cert_roots), Vec::new()),
-        Kind::Defined => (defined_failure(node, lemmas), Vec::new()),
-        Kind::Grounded => (grounded_failure(node, lemmas, cert_roots), Vec::new()),
+    let (failure, verdict, cites) = match node.kind {
+        Kind::Claim | Kind::Cert => {
+            let (failure, verdict) = claim_failure(node, lemmas, cert_roots);
+            (failure, verdict, Vec::new())
+        }
+        Kind::Defined => {
+            let (failure, verdict) = defined_failure(node, lemmas);
+            (failure, verdict, Vec::new())
+        }
+        Kind::Grounded => {
+            let (failure, verdict) = grounded_failure(node, lemmas, cert_roots);
+            (failure, verdict, Vec::new())
+        }
         _ => match &node.leaf {
-            Some((_, failure, cites)) => (failure.clone(), cites.clone()),
-            None => (None, Vec::new()),
+            Some(leaf) => (
+                leaf.failure.clone(),
+                leaf.verdict.clone(),
+                leaf.cites.clone(),
+            ),
+            None => (None, None, Vec::new()),
         },
     };
     Node {
         text: node.text.clone(),
         value: eval_value(node, lemmas),
         failure,
+        verdict,
         cites,
         children,
         implication,
@@ -1710,28 +1758,31 @@ fn claim_failure(
     node: &Judged,
     lemmas: &HashMap<String, Value>,
     cert_roots: &HashMap<String, String>,
-) -> Option<Failure> {
+) -> (Option<Failure>, Option<Verdict>) {
     if let Some(step) = &node.implication {
         let support_holds = node
             .children
             .first()
             .is_some_and(|child| eval_value(child, lemmas) == Value::True);
         if !support_holds {
-            return None;
+            return (None, None);
         }
         if eval_value(step, lemmas) != Value::True {
             return first_failure(step, lemmas);
         }
         if node.kind == Kind::Cert {
-            return failed_prereq_cert(node, lemmas, cert_roots);
+            return (failed_prereq_cert(node, lemmas, cert_roots), None);
         }
-        return None;
+        return (None, None);
     }
     if node.kind == Kind::Cert && eval_value(node, lemmas) != Value::True {
-        return first_failure(node, lemmas)
-            .or_else(|| failed_prereq_cert(node, lemmas, cert_roots));
+        let (failure, verdict) = first_failure(node, lemmas);
+        if failure.is_some() {
+            return (failure, verdict);
+        }
+        return (failed_prereq_cert(node, lemmas, cert_roots), None);
     }
-    None
+    (None, None)
 }
 
 fn failed_prereq_cert(
@@ -1747,23 +1798,24 @@ fn failed_prereq_cert(
         })
 }
 
-fn defined_failure(node: &Judged, lemmas: &HashMap<String, Value>) -> Option<Failure> {
+fn defined_failure(
+    node: &Judged,
+    lemmas: &HashMap<String, Value>,
+) -> (Option<Failure>, Option<Verdict>) {
     if eval_value(node, lemmas) == Value::True {
-        return None;
+        return (None, None);
     }
     node.children
         .first()
-        .and_then(|child| first_failure(child, lemmas))
+        .map(|child| first_failure(child, lemmas))
+        .unwrap_or((None, None))
 }
 
 fn grounded_failure(
     node: &Judged,
     lemmas: &HashMap<String, Value>,
     cert_roots: &HashMap<String, String>,
-) -> Option<Failure> {
-    if eval_value(node, lemmas) == Value::True {
-        return None;
-    }
+) -> (Option<Failure>, Option<Verdict>) {
     let cert_holds = node
         .children
         .first()
@@ -1775,28 +1827,46 @@ fn grounded_failure(
             .and_then(|child| child.cert_id.as_ref())
             .map(|id| cert_roots.get(id).cloned().unwrap_or_else(|| id.clone()))
             .unwrap_or_else(|| "certificate".to_string());
-        return Some(Failure::CertificateFailed { cert });
+        return (Some(Failure::CertificateFailed { cert }), None);
     }
-    node.children
+    let witness_verdict = node
+        .children
         .get(1)
-        .and_then(|child| first_failure(child, lemmas))
+        .and_then(|child| child.leaf.as_ref())
+        .and_then(|leaf| leaf.verdict.clone());
+    if eval_value(node, lemmas) == Value::True {
+        return (None, witness_verdict);
+    }
+    let (failure, verdict) = node
+        .children
+        .get(1)
+        .map(|child| first_failure(child, lemmas))
+        .unwrap_or((None, None));
+    (failure, verdict.or(witness_verdict))
 }
 
-fn first_failure(node: &Judged, lemmas: &HashMap<String, Value>) -> Option<Failure> {
+fn first_failure(
+    node: &Judged,
+    lemmas: &HashMap<String, Value>,
+) -> (Option<Failure>, Option<Verdict>) {
     if eval_value(node, lemmas) == Value::True {
-        return None;
+        return (None, None);
     }
-    if let Some((_, Some(failure), _)) = &node.leaf {
-        return Some(failure.clone());
+    if let Some(leaf) = &node.leaf {
+        if let Some(failure) = &leaf.failure {
+            return (Some(failure.clone()), leaf.verdict.clone());
+        }
     }
     for child in &node.children {
-        if let Some(failure) = first_failure(child, lemmas) {
-            return Some(failure);
+        let (failure, verdict) = first_failure(child, lemmas);
+        if failure.is_some() {
+            return (failure, verdict);
         }
     }
     node.implication
         .as_deref()
-        .and_then(|step| first_failure(step, lemmas))
+        .map(|step| first_failure(step, lemmas))
+        .unwrap_or((None, None))
 }
 
 fn take_answers(
@@ -1818,42 +1888,98 @@ fn take_answers(
     Ok(out)
 }
 
-fn judge_leaf(
-    work: &Work,
-    asked: &[(Answer, Option<String>)],
-) -> (Value, Option<Failure>, Vec<String>) {
+fn judge_leaf(work: &Work, asked: &[(Answer, Option<String>)]) -> LeafResult {
     if work.asked.is_empty() {
-        return (Value::Unknown, work.failure.clone(), work.cites.clone());
+        return LeafResult {
+            value: Value::Unknown,
+            failure: work.failure.clone(),
+            verdict: None,
+            cites: work.cites.clone(),
+        };
     }
     let mut entailed = Vec::new();
     let mut contradicted = Vec::new();
+    let mut unsettled = Vec::new();
     let parts = asked.iter().any(|(_, part)| part.is_some());
     for (answer, part) in asked {
         let cite = part.clone().unwrap_or_default();
-        match polarity(answer) {
-            Some(Value::True) => entailed.push(cite),
-            Some(Value::False) => contradicted.push(cite),
-            _ => {}
+        let verdict = DefaultStrategy::settle_choice(answer, crate::confidence::SUPPORT);
+        match verdict.settled {
+            Some(Value::True) => entailed.push((cite, verdict)),
+            Some(Value::False) => contradicted.push((cite, verdict)),
+            _ => unsettled.push(verdict),
         }
     }
     if !entailed.is_empty() {
-        let cites = if parts { entailed } else { work.cites.clone() };
-        (Value::True, None, cites)
-    } else if !contradicted.is_empty() {
+        let best = strongest_by_confidence(entailed.iter().map(|(_, v)| v));
         let cites = if parts {
-            contradicted
+            entailed.into_iter().map(|(cite, _)| cite).collect()
         } else {
             work.cites.clone()
         };
-        (Value::False, Some(Failure::Contradicted), cites)
+        LeafResult {
+            value: Value::True,
+            failure: None,
+            verdict: best,
+            cites,
+        }
+    } else if !contradicted.is_empty() {
+        let best = strongest_by_confidence(contradicted.iter().map(|(_, v)| v));
+        let cites = if parts {
+            contradicted.into_iter().map(|(cite, _)| cite).collect()
+        } else {
+            work.cites.clone()
+        };
+        LeafResult {
+            value: Value::False,
+            failure: Some(Failure::Contradicted),
+            verdict: best,
+            cites,
+        }
     } else {
+        let best = most_informative_unsettled(&unsettled);
         let cites = if parts {
             asked.iter().filter_map(|(_, part)| part.clone()).collect()
         } else {
             work.cites.clone()
         };
-        (Value::Unknown, Some(Failure::NotEntailed), cites)
+        LeafResult {
+            value: Value::Unknown,
+            failure: Some(Failure::NotEntailed),
+            verdict: best,
+            cites,
+        }
     }
+}
+
+fn strongest_by_confidence<'a>(verdicts: impl Iterator<Item = &'a Verdict>) -> Option<Verdict> {
+    verdicts
+        .max_by(|a, b| a.confidence.total_cmp(&b.confidence))
+        .cloned()
+}
+
+fn most_informative_unsettled(verdicts: &[Verdict]) -> Option<Verdict> {
+    verdicts
+        .iter()
+        .max_by(|a, b| {
+            let rank = |k: VerdictKind| match k {
+                VerdictKind::Entailed => 2u8,
+                VerdictKind::Contradicted => 1,
+                VerdictKind::Neutral => 0,
+            };
+            let entailed_p = |v: &Verdict| {
+                v.probabilities
+                    .as_ref()
+                    .and_then(|p| p.get("entailed"))
+                    .copied()
+                    .unwrap_or(0.0)
+            };
+            rank(a.kind)
+                .cmp(&rank(b.kind))
+                .then_with(|| entailed_p(a).total_cmp(&entailed_p(b)))
+                .then_with(|| a.confidence.total_cmp(&b.confidence))
+        })
+        .cloned()
 }
 
 /// Split `text` into the fewest pieces that each fit in `budget`.
@@ -1900,11 +2026,6 @@ fn floor_char_boundary(text: &str, mut index: usize) -> usize {
         index -= 1;
     }
     index
-}
-
-/// Entailed or contradicted at the trust bar. Anything weaker is unsettled.
-fn polarity(answer: &Answer) -> Option<Value> {
-    DefaultStrategy::settle_choice(answer, crate::confidence::SUPPORT).settled
 }
 
 #[cfg(test)]
@@ -2476,7 +2597,16 @@ mod tests {
     fn entailed_under_the_bar_does_not_discharge() {
         let dir = scratch("bar");
         fs::write(dir.join("a.rs"), "aaa").unwrap();
-        let mut oracle = Rec::new(|_| choice("entailed", 0.84));
+        let mut oracle = Rec::new(|_| Answer {
+            choice: "entailed".to_string(),
+            confidence: 0.84,
+            probabilities: Some(std::collections::BTreeMap::from([
+                ("entailed".to_string(), 0.89),
+                ("contradicted".to_string(), 0.04),
+                ("neutral".to_string(), 0.07),
+            ])),
+            noul: None,
+        });
         let report = check(
             &compiled("(claim \"leaf\" (witness \"a.rs\"))"),
             &dir,
@@ -2486,6 +2616,15 @@ mod tests {
         .unwrap();
         assert_eq!(report.claims[0].value, Value::Unknown);
         assert_eq!(report.claims[0].failure, Some(Failure::NotEntailed));
+        let verdict = report.claims[0].verdict.as_ref().expect("verdict");
+        assert_eq!(verdict.kind, VerdictKind::Entailed);
+        assert_eq!(verdict.confidence, 0.84);
+        assert!(
+            write_report(&report)
+                .contains(";; not entailed (conf 0.84; e=0.89 c=0.04 n=0.07)"),
+            "{}",
+            write_report(&report)
+        );
     }
 
     #[test]
