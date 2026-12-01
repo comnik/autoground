@@ -528,21 +528,23 @@ fn collect_cert_ids(props: &[Proposition], out: &mut Vec<String>) {
 pub fn write_report(report: &Report) -> String {
     let mut out = String::new();
     for claim in &report.claims {
-        write_node(claim, 0, &mut out);
+        write_node(claim, 0, false, &mut out);
     }
     out
 }
 
-fn write_node(node: &Node, indent: usize, out: &mut String) {
+fn write_node(node: &Node, indent: usize, parent_holds: bool, out: &mut String) {
     for _ in 0..indent {
         out.push_str("  ");
     }
     out.push_str(&node.value.to_string());
     out.push_str("  ");
     out.push_str(&node.text);
-    if let Some(failure) = &node.failure {
-        out.push_str("  ;; ");
-        out.push_str(&format_failure(failure, node.verdict.as_ref()));
+    if !parent_holds {
+        if let Some(failure) = &node.failure {
+            out.push_str("  ;; ");
+            out.push_str(&format_failure(failure, node.verdict.as_ref()));
+        }
     }
     out.push('\n');
     for cite in &node.cites {
@@ -552,11 +554,12 @@ fn write_node(node: &Node, indent: usize, out: &mut String) {
         out.push_str(cite);
         out.push('\n');
     }
+    let holds = parent_holds || node.value == Value::True;
     for child in &node.children {
-        write_node(child, indent + 1, out);
+        write_node(child, indent + 1, holds, out);
     }
     if let Some(implication) = &node.implication {
-        write_node(implication, indent + 1, out);
+        write_node(implication, indent + 1, holds, out);
     }
 }
 
@@ -2474,11 +2477,13 @@ mod tests {
         assert!(oracle.seen[0].state.get("sentences").is_none());
         assert_eq!(report.claims[0].children[0].value, Value::False);
         assert_eq!(report.claims[0].value, Value::True);
+        assert!(!write_report(&report).contains(";; "));
 
         let mut oracle = Rec::new(neutral);
         let report = check(&compiled(src), &dir, DEFAULT_BODY_BYTES, &mut oracle).unwrap();
         assert_eq!(report.claims[0].children[0].value, Value::Unknown);
         assert_eq!(report.claims[0].value, Value::Unknown);
+        assert!(write_report(&report).contains(";; not entailed"));
     }
 
     #[test]
