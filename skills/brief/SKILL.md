@@ -49,7 +49,7 @@ Present the revised, grounded explanation directly in chat in whatever format be
 
 Include:
 - **The `.brief` path** so the user can inspect it or re-run `autoground check`.
-- **What verification caught:** briefly call out any initial assumptions or draft claims that `autoground check` or pressure-testing falsified or refined—along with any claims that could not be verified, any `assume`s used, and any terminology mismatches with the user's prompt. This can be immensely important for the user to trust the explanation.
+- **What verification caught:** briefly call out any initial assumptions or draft claims that `autoground check` or pressure-testing falsified or refined—along with any claims that could not be verified, any `assume`s used, any terminology mismatches with the user's prompt, and any conceptual `term`s you introduced to disambiguate things with no single identifier in code (skip pure brief-internal shorthands). This can be immensely important for the user to trust the explanation.
 
 ## Guidelines for writing an effective brief
 
