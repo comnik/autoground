@@ -9,6 +9,14 @@ pub struct Sense {
     pub holes: Vec<String>,
 }
 
+/// A term: a stipulative abbreviation whose reading substitutes inline into
+/// argument positions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Term {
+    pub name: String,
+    pub reading: String,
+}
+
 /// A name at a use site. `product/Frontend` is a qualifier plus a spelling.
 ///
 /// The qualifier is an `:as` alias or the full name of a required namespace.
@@ -83,13 +91,12 @@ impl From<String> for Sentence {
     }
 }
 
-/// An argument. A name is a declared symbol. A literal is a spelling written
-/// where it is used. A term is a nullary sense.
+/// An argument. A symbol resolves to a declared name, term, or bound variable.
+/// A literal is a spelling written where it is used.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Arg {
     Name(Ident),
     Literal(String),
-    Term { ident: Ident, at: At },
 }
 
 /// A ground formula. A `claim` offers a sentence with support. A `witness` is
@@ -249,6 +256,7 @@ pub struct Ground {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Form {
     Name(String),
+    Term(Term),
     Sense(Sense),
     Define(Define),
     Requirement(Requirement),
@@ -296,6 +304,13 @@ impl Program {
         })
     }
 
+    pub fn terms(&self) -> impl Iterator<Item = &Term> {
+        self.forms.iter().filter_map(|form| match form {
+            Form::Term(term) => Some(term),
+            _ => None,
+        })
+    }
+
     pub fn senses(&self) -> impl Iterator<Item = &Sense> {
         self.forms.iter().filter_map(|form| match form {
             Form::Sense(sense) => Some(sense),
@@ -320,7 +335,11 @@ impl Program {
                 | Form::Detail(_)
                 | Form::Certify(_)
                 | Form::Ground(_) => Some(span.clone()),
-                Form::Name(_) | Form::Sense(_) | Form::Define(_) | Form::Requirement(_) => None,
+                Form::Name(_)
+                | Form::Term(_)
+                | Form::Sense(_)
+                | Form::Define(_)
+                | Form::Requirement(_) => None,
             })
             .collect()
     }

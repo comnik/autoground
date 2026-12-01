@@ -59,6 +59,13 @@ fn print_form(form: &Form, indent: usize, out: &mut String) {
             out.push_str(name);
             out.push(')');
         }
+        Form::Term(term) => {
+            out.push_str("(term ");
+            out.push_str(&term.name);
+            out.push(' ');
+            out.push_str(&quote_const(&term.reading));
+            out.push(')');
+        }
         Form::Sense(sense) => {
             out.push_str("(sense ");
             out.push_str(&sense.name);
@@ -235,11 +242,6 @@ fn write_formula(formula: &Formula, indent: usize, out: &mut String) {
                 match arg {
                     Arg::Name(ident) => push_ident(ident, out),
                     Arg::Literal(text) => out.push_str(&quote_const(text)),
-                    Arg::Term { ident, .. } => {
-                        out.push('(');
-                        push_ident(ident, out);
-                        out.push(')');
-                    }
                 }
             }
             out.push(')');
@@ -358,11 +360,12 @@ mod tests {
     }
 
     #[test]
-    fn round_trip_keeps_a_term_argument() {
-        let src = "(assume (creates R (T)))\n";
+    fn round_trip_keeps_a_term_declaration() {
+        let src = "(term T \"the tables\")\n(assume (creates R T))\n";
         let program = parse(src).unwrap();
         let printed = print_program(&program);
-        assert!(printed.contains("(creates R (T))"), "{printed}");
+        assert!(printed.contains("(term T \"the tables\")"), "{printed}");
+        assert!(printed.contains("(creates R T)"), "{printed}");
         let again = parse(&printed).unwrap();
         assert_eq!(program, again);
     }

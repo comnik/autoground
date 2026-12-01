@@ -26,9 +26,10 @@ namespace    ::= segments separated by ".", no empty segment, no "/"
 require      ::= "(" ":require" libspec+ ")"
 libspec      ::= "[" namespace [":as" ident-name] [":refer" refer] "]"
 refer        ::= ":all" | "[" ident-name* "]"
-form         ::= name | sense | requirement | define | certify | ground
+form         ::= name | term | sense | requirement | define | certify | ground
                | assume | detail | claim | and | or | not | implies
 name         ::= "(" "name" (ident-name | "$" ident-name) ")"
+term         ::= "(" "term" ident-name string ")"
 sense        ::= "(" "sense" ident-name string ")"
 sense-head   ::= "(" ident ident-name* ")"
 requirement  ::= "(" "requirement" ident-name (spec | expr) ")"
@@ -53,7 +54,7 @@ implies      ::= "(" "implies" formula formula ")"
 exists       ::= "(" "exists" "[" ident-name+ "]" expr ")"
 forall       ::= "(" "forall" "[" ident-name+ "]" expr ")"
 sentence     ::= string | "(" ident arg* ")" | "(" string arg+ ")"
-arg          ::= ident | "$" ident-name | string | "(" ident ")"
+arg          ::= ident | "$" ident-name | string
 ident        ::= [qualifier "/"] ident-name
 path         ::= string | "$" | "$" ident-name ["/" rel-path]
 ```
@@ -74,8 +75,8 @@ false when its operand is true. An `implies` form at ground level evaluates as `
 file a check was given; `$name` is a bound file and `$name/rel/path` is a relative path
 (without `..`) inside a bound directory, supplied via `--bind` or `--params`. One sentence is
 defined once in the file, by a `claim` or an `assume`. A claim whose support reaches its own
-sentence is rejected. Names and senses declared inside a `detail` stay there. Names and senses
-declared outside gain the sentences validated inside.
+sentence is rejected. Names, terms, and senses declared inside a `detail` stay there. Names,
+terms, and senses declared outside gain the sentences validated inside.
 
 ## Constructs
 
@@ -90,8 +91,8 @@ can `:require` other namespaces discovered in the workspace.
 
 ### Names and Parameters
 
-Names identify concrete or abstract concepts — components and data structures in the codebase,
-mathematical objects, or things in the real world. They are the nodes in a mental model.
+Names declare signs that are already grounded in the domain — identifiers, components, data
+structures, or concepts that appear in the codebase or witness files.
 
 ```brief
 (name Frontend)
@@ -109,13 +110,36 @@ A `$`-prefixed name declares a top-level runtime parameter whose value is substi
 (name $run_date)
 ```
 
-### Senses
+### Terms
 
-Senses define templates for attaching meaning to names and for establishing relationships
-between them. Senses can be of any arity, including nullary.
+Terms stipulate abbreviations for phrases that have no single identifier in the source. A
+`term` can be used wherever a `name` can:
 
 ```brief
-(sense invariant "All traffic is encrypted")        ;; no free variables
+(term FrontTarget "the AST produced by the compiler frontend")
+
+(claim (is_data FrontTarget)
+  (is_data AST))
+```
+
+In reports and citations, the sentence keeps the term's short name (`FrontTarget is a data
+structure`). When judging the claim, the oracle sees the expanded form (`the AST produced by
+the compiler frontend is a data structure`). When a claim containing a term fails (`unknown`
+or `false`), `autoground check` prints `;; expanded: ...` so the exact text judged by the
+oracle is visible.
+
+Terms are purely stipulative abbreviations — they add no assumptions and cannot be called as
+claims. Keep term readings short and free of ungrounded claims: for identifiers that already
+exist in the codebase, declare a `name` and prove what it does in grounded claims instead of
+packing properties into a `term`.
+
+### Senses
+
+Senses define templates for relations and propositions. A sense can have any arity,
+including zero holes (a standalone proposition).
+
+```brief
+(sense invariant "All traffic is encrypted")        ;; standalone proposition (0 holes)
 
 (sense is_data "{Name} is a data structure")        ;; single free variable
 (sense is_component "{X} is a component")           ;; single free variable
@@ -129,7 +153,7 @@ between them. Senses can be of any arity, including nullary.
 (sense has_permission "{subject} is granted {permission} on {object}")
 ```
 
-Applying names to a sense constructs a fully formed sentence:
+Applying names or terms to a sense constructs a fully formed sentence:
 
 ```
    (returns Frontend AST)
@@ -137,35 +161,14 @@ Applying names to a sense constructs a fully formed sentence:
 => "Frontend returns AST"
 ```
 
+Nullary senses are standalone propositions — they appear in claim or premise position (like
+`(claim (invariant) (witness ...))` or `(assume (invariant))`). Useful to refer to lemmas,
+theorems, invariants, or principles. To introduce abbreviations or abstract identifiers,
+`term` should be preferred.
+
 Backticks are not allowed in readings or string arguments. Rely on `{role}` braces to
 delineate holes and write code identifiers in plain text — `autoground` reserves backticks
 so it stays in control of how field and role references are formatted for the oracle.
-
-Nullary senses are special, because they can be used to define terminology as well:
-
-```brief
-(sense FrontTarget "the AST produced by the compiler frontend")
-
-(claim (is_data (FrontTarget))
-  (is_data AST))
-```
-
-Note how `(FrontTarget)` is applied to a sense, effectively expanding the definition in
-place. The judge always sees the expanded form. Definitions are just abbreviations, they
-don't make any additional inferences.
-
-However, a nullary sense is _either_ used as a definition (like `(is_data (FrontTarget))`)
-_or_ as a sentence (like `(claim (invariant))`). Using the same sense in both ways is an
-error. A sense declared outside a detail is checked across the file. A sense declared inside
-a detail is checked inside that detail. It is still possible to validate the definition on
-its own:
-
-```brief
-(sense identifies "the code identifies {X}")
-
-(claim (identifies (FrontTarget))
-  (witness "src/frontend/mod.rs"))
-```
 
 ### Claims and Witnesses
 
@@ -239,9 +242,9 @@ that is accepted if _any_ or _none_ of its claims validate.
 
 ### Details
 
-A `detail` hides part of an argument. Names and senses declared inside it stay there. A
-claim inside it about a name from outside becomes visible outside. The claim still needs its
-own support.
+A `detail` hides part of an argument. Names, terms, and senses declared inside it stay there.
+A claim inside it about a name or term from outside becomes visible outside. The claim still
+needs its own support.
 
 ```brief
 (name Frontend)
@@ -399,6 +402,7 @@ directly from `define`. Any failing certificate fails closed to `Unknown`.
   keys so collectors and `autoground check` can share one `params.json`).
 - `--against <ontology>` and `--assumptions <file>` — audits a certificate brief for 100%
   `requirement` and `define` coverage and assumption allowlisting before calling the oracle.
-- `--json` — emits structured JSON (`verdict`, `claims`, `assumptions`, `usage`,
-  `duration_ms`, `trace`) to stdout.
+- `--json` — emits structured JSON (`verdict`, `claims` — including `oracle` verdict/probabilities
+  and `expanded` text when terms are substituted — `assumptions`, `usage`, `duration_ms`,
+  `trace`) to stdout.
 - `--budget <cents>` and `--out <dir>` — configures the per-run cost cap and trace directory.

@@ -197,6 +197,13 @@ fn notes_of(node: &Node, clause: &ClauseSpan, parent_holds: bool, out: &mut Vec<
                 text: format!(";; {}", format_failure(failure, node.verdict.as_ref())),
                 tone: note_tone(node.value),
             });
+            if let Some(expanded) = &node.expanded {
+                out.push(Note {
+                    at: clause.span.start,
+                    text: format!(";; expanded: {expanded}"),
+                    tone: note_tone(node.value),
+                });
+            }
         }
     }
     if node.children.len() == clause.children.len() && !node.children.is_empty() {
@@ -373,6 +380,7 @@ mod tests {
     fn leaf(text: &str, value: Value, failure: Option<Failure>, cites: &[&str]) -> Node {
         Node {
             text: text.to_string(),
+            expanded: None,
             value,
             failure,
             verdict: None,
@@ -386,6 +394,7 @@ mod tests {
     fn connective(text: &str, value: Value, children: Vec<Node>) -> Node {
         Node {
             text: text.to_string(),
+            expanded: None,
             value,
             failure: None,
             verdict: None,
@@ -399,6 +408,7 @@ mod tests {
     fn detail(head: &str, value: Value, body: Vec<Node>, step: Option<Failure>) -> Node {
         Node {
             text: head.to_string(),
+            expanded: None,
             value,
             failure: step.clone(),
             verdict: None,
@@ -619,6 +629,7 @@ mod tests {
         let report = Report {
             claims: vec![Node {
                 text: "the premise holds".to_string(),
+                expanded: None,
                 value: Value::True,
                 failure: None,
                 verdict: None,
@@ -653,6 +664,7 @@ mod tests {
             ("neutral".to_string(), 0.02),
         ]);
         let mut near_miss = leaf("a", Value::Unknown, Some(Failure::NotEntailed), &["a.rs"]);
+        near_miss.expanded = Some("expanded a".to_string());
         near_miss.verdict = Some(Verdict {
             kind: VerdictKind::Entailed,
             confidence: 0.83,
@@ -677,6 +689,7 @@ mod tests {
             text[0],
             "  ;; not entailed (conf 0.83; e=0.89 c=0.09 n=0.02)"
         );
-        assert_eq!(text[2], "  ;; contradicted (contradicted, conf 0.94)");
+        assert_eq!(text[1], "  ;; expanded: expanded a");
+        assert_eq!(text[3], "  ;; contradicted (contradicted, conf 0.94)");
     }
 }

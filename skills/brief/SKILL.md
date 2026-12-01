@@ -25,7 +25,7 @@ Translate the substantive claims from your draft into a `.brief` file (refer to 
 
 - **Keep claims short and atomic:** aim for one concrete fact per claim rather than multi-clause paragraphs—long compound claims sit near the judge's confidence boundary and become flaky.
 - **Treat failures as findings:** when a drafted claim fails `autoground check`, re-read the code and check your own assumptions. If the draft was imprecise or wrong, fix both the brief and your explanation. If the user's prompt contained a false premise, report that misalignment explicitly.
-- **Bridge abstractions instead of flattening them:** keep high-level conceptual terms in your explanation and top-level brief claims, and use nullary senses and `(detail ...)` scopes to ground them down to concrete code identifiers and source witnesses. Keep the *user-facing explanation* focused, while letting the brief hold whatever detail it needs to discharge the full argument.
+- **Bridge abstractions instead of flattening them:** keep high-level conceptual terms in your explanation and top-level brief claims, and use `(term ...)` abbreviations and `(detail ...)` scopes to ground them down to concrete code identifiers and source witnesses. Keep the *user-facing explanation* focused, while letting the brief hold whatever detail it needs to discharge the full argument.
 - **Don't over-polish yet:** limit this pass to fixing real factual errors and obvious missing witnesses (1–2 runs). Leave borderline near-misses to settle after completeness testing.
 
 ### 3. Pressure-test the brief for completeness, then finalize
@@ -55,7 +55,11 @@ Include:
 
 Refer to `references/` for documentation of the brief language.
 
-- **Consistent terminology:** aligning mental models requires using the same name for things that relate in the same way. Tie concepts cleanly to actual names in the codebase where they exist, and use the same name for the same concept throughout. When introducing a higher-level conceptual name that has no single identifier in code, define it with a nullary sense. If the user uses a different name than the codebase, point it out.
+- **Consistent terminology (`name` vs. `term` vs. `sense`):** aligning mental models requires using the same name for things that relate in the same way.
+  - Use `(name ...)` for identifiers that actually appear in the codebase, and prove what they do in separate grounded claims.
+  - Use `(term ...)` only as a short, claim-free stipulative abbreviation when a concept has no single identifier in code (e.g. an endpoint path or a list of types). Avoid packing multi-clause explanations or ungrounded qualifiers into a `term` — because `term` expands inline into every claim that uses it, every phrase in its reading must be grounded by that claim's witness or premises. When a claim with a `term` fails, inspect the `;; expanded:` line printed by `autoground check` (or `"expanded"` in `--json`) to see the exact sentence judged.
+  - Use `(sense ...)` for relations and standalone propositions.
+  - If the user uses a different name than the codebase, point it out.
 - **Prefer source witnesses:** strongly prefer source files as witnesses. Use derived documentation (e.g. markdown files) cautiously, as it may have drifted, and call it out to the user when a non-source witness is needed.
 - **Decompose rather than game the judge:** if `autoground check` rejects a claim, break it into smaller, more atomic propositions combined via `and`, `or`, `not`, or `(detail ...)`. Remember the goal is real understanding, not passing the check at all costs—if you have to contort wording to get a claim accepted, stop and surface that back to the user.
 - **Use `assume` sparingly and visibly:** new assumptions should be introduced as sparingly as possible; always prefer `claim` with a witness. `assume` is ok for user-provided principles, explicit scope boundaries, or claims that cannot be cleanly witnessed within the repo. Flag every `assume` to the user.

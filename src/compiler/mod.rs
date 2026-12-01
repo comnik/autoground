@@ -2,8 +2,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::syntax::template::{apply, holes_word, names_word};
 use crate::syntax::{
-    parse_dollar_witness, Arg, At, Certify, Define, Form, Formula, Ground, GroundMode, Ident,
-    Program, Proposition, Reading, Sense, Sentence, Support,
+    parse_dollar_witness, Arg, Certify, Define, Form, Formula, Ground, GroundMode, Ident, Program,
+    Proposition, Reading, Sense, Sentence, Support,
 };
 
 mod compare;
@@ -126,14 +126,16 @@ pub(crate) struct CompiledModule {
     pub(crate) grounds: HashMap<SenseKey, ExportedGround>,
 }
 
-/// Names and senses visible through `:as` and `:refer`.
+/// Names, terms, and senses visible through `:as` and `:refer`.
 pub(crate) struct Opened {
     names: HashSet<String>,
+    terms: HashMap<String, String>,
     senses: HashMap<String, Sense>,
 }
 
 pub(crate) struct Imports {
     names: HashSet<String>,
+    terms: HashMap<String, String>,
     senses: HashMap<String, Sense>,
     /// Alias or required namespace name, mapped to that namespace.
     qualifiers: HashMap<String, String>,
@@ -160,6 +162,7 @@ impl Imports {
     pub(crate) fn none() -> Self {
         Self {
             names: HashSet::new(),
+            terms: HashMap::new(),
             senses: HashMap::new(),
             qualifiers: HashMap::new(),
             opened: HashMap::new(),
@@ -199,9 +202,11 @@ pub enum NameOrigin {
 #[derive(Debug, Clone)]
 pub struct Vocabulary {
     names: HashSet<String>,
+    terms: HashMap<String, String>,
     senses: HashMap<String, Sense>,
     qualifiers: HashMap<String, String>,
     opened_names: HashMap<String, HashSet<String>>,
+    opened_terms: HashMap<String, HashMap<String, String>>,
     opened_senses: HashMap<String, HashMap<String, Sense>>,
 }
 
@@ -209,9 +214,11 @@ impl Vocabulary {
     pub fn none() -> Self {
         Self {
             names: HashSet::new(),
+            terms: HashMap::new(),
             senses: HashMap::new(),
             qualifiers: HashMap::new(),
             opened_names: HashMap::new(),
+            opened_terms: HashMap::new(),
             opened_senses: HashMap::new(),
         }
     }
@@ -219,12 +226,18 @@ impl Vocabulary {
     pub(crate) fn from_imports(imports: &Imports) -> Self {
         Self {
             names: imports.names.clone(),
+            terms: imports.terms.clone(),
             senses: imports.senses.clone(),
             qualifiers: imports.qualifiers.clone(),
             opened_names: imports
                 .opened
                 .iter()
                 .map(|(ns, opened)| (ns.clone(), opened.names.clone()))
+                .collect(),
+            opened_terms: imports
+                .opened
+                .iter()
+                .map(|(ns, opened)| (ns.clone(), opened.terms.clone()))
                 .collect(),
             opened_senses: imports
                 .opened
@@ -236,6 +249,10 @@ impl Vocabulary {
 
     pub fn imported_names(&self) -> &HashSet<String> {
         &self.names
+    }
+
+    pub fn imported_terms(&self) -> &HashMap<String, String> {
+        &self.terms
     }
 
     pub fn imported_senses(&self) -> &HashMap<String, Sense> {
@@ -269,6 +286,35 @@ impl Vocabulary {
         }
         Err(CompileError {
             message: format!("`{}` is not a declared name", ident.name),
+        })
+    }
+
+    pub fn resolve_term(
+        &self,
+        ident: &Ident,
+        declared: &HashMap<String, String>,
+    ) -> Result<(String, NameOrigin), CompileError> {
+        if let Some(qualifier) = &ident.qualifier {
+            let namespace = self.required(qualifier)?;
+            let Some(reading) = self
+                .opened_terms
+                .get(&namespace)
+                .and_then(|terms| terms.get(&ident.name))
+            else {
+                return Err(CompileError {
+                    message: format!("`{}` is not a term in `{namespace}`", ident.name),
+                });
+            };
+            return Ok((reading.clone(), NameOrigin::Imported));
+        }
+        if let Some(reading) = declared.get(&ident.name) {
+            return Ok((reading.clone(), NameOrigin::Declared));
+        }
+        if let Some(reading) = self.terms.get(&ident.name) {
+            return Ok((reading.clone(), NameOrigin::Imported));
+        }
+        Err(CompileError {
+            message: format!("`{}` is not a declared term", ident.name),
         })
     }
 
@@ -333,8 +379,8 @@ pub struct Compiled {
     pub claims: Vec<Proposition>,
     /// Assumption sentences, in source order, including ones inside a detail.
     pub assumptions: Vec<String>,
-    /// Nullary senses used as terms, including ones declared inside a detail.
-    /// Each entry is the sense's name and its template.
+    /// Declared terms, including ones inside a detail.
+    /// Each entry is the term's name and its reading.
     pub terms: BTreeSet<(String, String)>,
 }
 
@@ -388,6 +434,8 @@ pub(crate) fn compile_module_with_bindings(
     let mut names = Vec::new();
     let mut name_seen = HashSet::new();
     let mut param_values = HashMap::new();
+    let mut term_by_name: HashMap<String, String> = HashMap::new();
+    let mut all_terms: BTreeSet<(String, String)> = BTreeSet::new();
     let mut senses = Vec::new();
     let mut sense_seen = HashSet::new();
 
@@ -411,6 +459,15 @@ pub(crate) fn compile_module_with_bindings(
                 }
                 names.push(name.clone());
             }
+            Form::Term(term) => {
+                if term_by_name.contains_key(&term.name) {
+                    return Err(CompileError {
+                        message: format!("duplicate term `{}`", term.name),
+                    });
+                }
+                all_terms.insert((term.name.clone(), term.reading.clone()));
+                term_by_name.insert(term.name.clone(), term.reading.clone());
+            }
             Form::Sense(sense) => {
                 if !sense_seen.insert(sense.name.clone()) {
                     return Err(CompileError {
@@ -433,6 +490,18 @@ pub(crate) fn compile_module_with_bindings(
         if sense_seen.contains(name) {
             return Err(CompileError {
                 message: format!("`{name}` is declared as both a name and a sense"),
+            });
+        }
+        if term_by_name.contains_key(name) {
+            return Err(CompileError {
+                message: format!("`{name}` is declared as both a name and a term"),
+            });
+        }
+    }
+    for term_name in term_by_name.keys() {
+        if sense_seen.contains(term_name) {
+            return Err(CompileError {
+                message: format!("`{term_name}` is declared as both a term and a sense"),
             });
         }
     }
@@ -465,15 +534,22 @@ pub(crate) fn compile_module_with_bindings(
             )
         });
     }
-    let mut declared: HashSet<String> = names.iter().cloned().collect();
-    declared.extend(imports.names.iter().cloned());
+    let mut declared_names: HashSet<String> = names.iter().cloned().collect();
+    declared_names.extend(imports.names.iter().cloned());
+    let mut declared_terms = term_by_name;
+    for (k, v) in &imports.terms {
+        declared_terms.entry(k.clone()).or_insert_with(|| v.clone());
+    }
+    let declared = Symbols {
+        names: declared_names,
+        terms: declared_terms,
+    };
 
     let mut ctx = Ctx {
         imports,
         param_values,
         expansions: HashMap::new(),
-        scopes: vec![file_scope(&program.forms, imports)],
-        terms: BTreeSet::new(),
+        terms: all_terms,
         assumed: HashSet::new(),
         claimed: HashSet::new(),
         next_detail_id: 0,
@@ -560,8 +636,6 @@ pub(crate) fn compile_module_with_bindings(
         &mut ctx,
         &mut assumptions,
     )?;
-    let file = ctx.scopes.pop().expect("file scope");
-    ctx.terms.extend(finish_scope(file)?);
     check_definitions(&claims)?;
 
     for assumption in ctx.used_ground_assumptions {
@@ -784,7 +858,9 @@ fn form_has_claim_or_assume(form: &Form) -> bool {
         Form::Assume(_) | Form::Certify(_) | Form::Ground(_) => true,
         Form::Detail(body) => contains_claim_or_assume(body),
         Form::Formula(formula) => formula_has_claim(formula),
-        Form::Name(_) | Form::Sense(_) | Form::Define(_) | Form::Requirement(_) => false,
+        Form::Name(_) | Form::Term(_) | Form::Sense(_) | Form::Define(_) | Form::Requirement(_) => {
+            false
+        }
     }
 }
 
@@ -805,18 +881,15 @@ fn formula_has_claim(formula: &Formula) -> bool {
     }
 }
 
-/// Where one nullary sense was used. The earliest site of each kind is kept.
-struct DeclUse {
-    name: String,
-    template: String,
-    imported: bool,
-    term: Option<(usize, usize)>,
-    sentence: Option<(usize, usize)>,
+#[derive(Clone)]
+struct Symbols {
+    names: HashSet<String>,
+    terms: HashMap<String, String>,
 }
 
-enum Place {
-    Term,
-    Sentence,
+enum ResolvedSymbol {
+    Name(String),
+    Term(String, String),
 }
 
 #[derive(Clone)]
@@ -830,8 +903,6 @@ struct Ctx<'a> {
     param_values: HashMap<String, String>,
     /// Shown sentence, then the sentence the judge would be asked.
     expansions: HashMap<String, String>,
-    /// Scopes from the outside in. The file is index 0.
-    scopes: Vec<HashMap<String, DeclUse>>,
     terms: BTreeSet<(String, String)>,
     assumed: HashSet<String>,
     claimed: HashSet<String>,
@@ -839,124 +910,6 @@ struct Ctx<'a> {
     used_ground_assumptions: Vec<String>,
     certified_rules: Vec<(SenseKey, String)>,
     certified_facts: Vec<String>,
-}
-
-fn file_scope(forms: &[Form], imports: &Imports) -> HashMap<String, DeclUse> {
-    let mut scope = scope_decls(forms);
-    for (namespace, opened) in &imports.opened {
-        for (name, sense) in &opened.senses {
-            if !sense.holes.is_empty() {
-                continue;
-            }
-            scope.insert(
-                format!("{namespace}/{name}"),
-                DeclUse {
-                    name: name.clone(),
-                    template: sense.template.clone(),
-                    imported: true,
-                    term: None,
-                    sentence: None,
-                },
-            );
-        }
-    }
-    scope
-}
-
-fn scope_decls(forms: &[Form]) -> HashMap<String, DeclUse> {
-    let mut scope = HashMap::new();
-    for form in forms {
-        if let Form::Sense(sense) = form {
-            if sense.holes.is_empty() {
-                scope.insert(
-                    sense.name.clone(),
-                    DeclUse {
-                        name: sense.name.clone(),
-                        template: sense.template.clone(),
-                        imported: false,
-                        term: None,
-                        sentence: None,
-                    },
-                );
-            }
-        }
-    }
-    scope
-}
-
-fn finish_scope(
-    scope: HashMap<String, DeclUse>,
-) -> Result<BTreeSet<(String, String)>, CompileError> {
-    let mut conflict: Option<(String, (usize, usize), (usize, usize))> = None;
-    for decl in scope.values() {
-        let (Some(term), Some(sentence)) = (decl.term, decl.sentence) else {
-            continue;
-        };
-        let earliest = term.min(sentence);
-        let replace = conflict
-            .as_ref()
-            .is_none_or(|(_, prev_term, prev_sentence)| {
-                earliest < (*prev_term).min(*prev_sentence)
-            });
-        if replace {
-            conflict = Some((decl.name.clone(), term, sentence));
-        }
-    }
-    if let Some((name, term, sentence)) = conflict {
-        return Err(CompileError {
-            message: format!(
-                "`{name}` is used as a term at {}:{} and as a sentence at {}:{}.\nA nullary sense reads either as a noun phrase or as a sentence, not both.",
-                term.0, term.1, sentence.0, sentence.1
-            ),
-        });
-    }
-    let mut terms = BTreeSet::new();
-    for decl in scope.values() {
-        if !decl.imported && decl.term.is_some() {
-            terms.insert((decl.name.clone(), decl.template.clone()));
-        }
-    }
-    Ok(terms)
-}
-
-fn find_decl(ctx: &Ctx, ident: &Ident) -> Option<(usize, String)> {
-    if let Some(qualifier) = &ident.qualifier {
-        let namespace = ctx.imports.qualifiers.get(qualifier)?;
-        let key = format!("{namespace}/{}", ident.name);
-        if ctx.scopes[0].contains_key(&key) {
-            return Some((0, key));
-        }
-        return None;
-    }
-    for (index, scope) in ctx.scopes.iter().enumerate().rev() {
-        if scope.get(&ident.name).is_some_and(|decl| !decl.imported) {
-            return Some((index, ident.name.clone()));
-        }
-    }
-    let namespace = ctx.imports.owners.get(&ident.name)?;
-    let key = format!("{namespace}/{}", ident.name);
-    if ctx.scopes[0].contains_key(&key) {
-        Some((0, key))
-    } else {
-        None
-    }
-}
-
-fn note(ctx: &mut Ctx, ident: &Ident, place: Place, at: At) {
-    let Some((index, key)) = find_decl(ctx, ident) else {
-        return;
-    };
-    let Some(decl) = ctx.scopes[index].get_mut(&key) else {
-        return;
-    };
-    let slot = match place {
-        Place::Term => &mut decl.term,
-        Place::Sentence => &mut decl.sentence,
-    };
-    let pos = (at.line, at.col);
-    if slot.is_none_or(|prev| pos < prev) {
-        *slot = Some(pos);
-    }
 }
 
 fn remember(
@@ -989,7 +942,7 @@ struct LocalDefines {
 
 fn collect_defines(
     forms: &[Form],
-    names: &HashSet<String>,
+    names: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     owner: &str,
     defs: &mut Defs,
@@ -1002,7 +955,7 @@ fn collect_defines(
             sense: sense_ident,
             params,
             body,
-            at,
+            ..
         }) = form
         else {
             continue;
@@ -1014,9 +967,6 @@ fn collect_defines(
                 &sense.holes,
                 params.len(),
             ));
-        }
-        if sense.holes.is_empty() {
-            note(ctx, sense_ident, Place::Sentence, *at);
         }
         if local_rules.contains_key(&key) || defs.rules.contains_key(&key) {
             return Err(CompileError {
@@ -1057,9 +1007,9 @@ fn collect_defines(
             continue;
         };
         let body = &req.body;
-        if names.contains(name) || senses.contains_key(name) {
+        if names.names.contains(name) || names.terms.contains_key(name) || senses.contains_key(name) {
             return Err(CompileError {
-                message: format!("`{name}` is already declared as a name or sense"),
+                message: format!("`{name}` is already declared as a name, term, or sense"),
             });
         }
         let key = SenseKey {
@@ -1156,7 +1106,7 @@ fn resolve_define_body(
     formula: &Formula,
     params: &[String],
     bound: &[String],
-    names: &HashSet<String>,
+    names: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     ctx: &mut Ctx<'_>,
 ) -> Result<DefinedBody, CompileError> {
@@ -1237,7 +1187,7 @@ fn resolve_define_body(
         Formula::Spec { .. } => Err(CompileError {
             message: "`spec` must be the entire body of `define`".into(),
         }),
-        Formula::Apply { reading, args, at } => {
+        Formula::Apply { reading, args, .. } => {
             let mut resolved_args = Vec::with_capacity(args.len());
             for arg in args {
                 if let Arg::Name(ident) = arg {
@@ -1252,13 +1202,13 @@ fn resolve_define_body(
                         }
                     }
                 }
-                let spelling = resolve_arg(arg, names, senses, ctx)?;
+                let spelling = resolve_arg(arg, names, ctx)?;
                 resolved_args.push(TemplateArg::Fixed {
                     shown: spelling.shown,
                     grounded: spelling.grounded,
                 });
             }
-            let (what, sense_key, template, holes, head) = match reading {
+            let (what, sense_key, template, holes) = match reading {
                 Reading::Sense(ident) => {
                     let (key, sense) = resolve_sense_with_key(ident, senses, ctx.imports)?;
                     (
@@ -1266,7 +1216,6 @@ fn resolve_define_body(
                         Some(key),
                         sense.template,
                         sense.holes,
-                        Some(ident),
                     )
                 }
                 Reading::Inline { template, holes } => (
@@ -1274,16 +1223,10 @@ fn resolve_define_body(
                     None,
                     template.clone(),
                     holes.clone(),
-                    None,
                 ),
             };
             if resolved_args.len() != holes.len() {
                 return Err(arity_error(&what, &holes, resolved_args.len()));
-            }
-            if holes.is_empty() {
-                if let Some(ident) = head {
-                    note(ctx, ident, Place::Sentence, *at);
-                }
             }
             Ok(DefinedBody::Apply {
                 sense_key,
@@ -1382,7 +1325,7 @@ fn collect_certifies(
         let Formula::Apply {
             reading: Reading::Sense(ident),
             args,
-            at,
+            ..
         } = &certify.head
         else {
             continue;
@@ -1423,9 +1366,6 @@ fn collect_certifies(
             continue;
         }
         let _params = extract_certify_params(args, &sense, ident)?;
-        if sense.holes.is_empty() {
-            note(ctx, ident, Place::Sentence, *at);
-        }
         if !local_seen.insert(key.clone()) {
             return Err(CompileError {
                 message: format!("duplicate `certify` for `{}`", ident.display()),
@@ -1543,9 +1483,6 @@ fn collect_grounds(
                 ground.params.len(),
             ));
         }
-        if sense.holes.is_empty() {
-            note(ctx, &ground.sense, Place::Sentence, ground.at);
-        }
         if !local_seen.insert(key.clone()) {
             return Err(CompileError {
                 message: format!("duplicate `ground` for `{}`", ground.sense.display()),
@@ -1574,7 +1511,7 @@ fn collect_grounds(
 
 fn collect_local_heads(
     forms: &[Form],
-    names: &HashSet<String>,
+    names: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     defs: &Defs,
     ctx: &mut Ctx<'_>,
@@ -1624,6 +1561,7 @@ fn collect_local_heads(
             }
             Form::Ground(ground) => collect_claimed_heads(&ground.support, names, senses, ctx)?,
             Form::Name(_)
+            | Form::Term(_)
             | Form::Sense(_)
             | Form::Define(_)
             | Form::Requirement(_)
@@ -1635,7 +1573,7 @@ fn collect_local_heads(
 
 fn collect_claimed_heads(
     formula: &Formula,
-    names: &HashSet<String>,
+    names: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     ctx: &mut Ctx<'_>,
 ) -> Result<(), CompileError> {
@@ -1670,7 +1608,7 @@ fn collect_claimed_heads(
 
 fn resolve_forms(
     forms: &[Form],
-    names: &HashSet<String>,
+    names: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     defs: &Defs,
     scope_prefix: &str,
@@ -1680,7 +1618,11 @@ fn resolve_forms(
     let mut claims = Vec::new();
     for form in forms {
         match form {
-            Form::Name(_) | Form::Sense(_) | Form::Define(_) | Form::Requirement(_) => {}
+            Form::Name(_)
+            | Form::Term(_)
+            | Form::Sense(_)
+            | Form::Define(_)
+            | Form::Requirement(_) => {}
             Form::Assume(sentence) => {
                 let text = require_raw_sentence(
                     sentence,
@@ -1733,7 +1675,7 @@ fn resolve_forms(
 
 fn resolve_certify(
     certify: &Certify,
-    names: &HashSet<String>,
+    names: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     defs: &Defs,
     scope_prefix: &str,
@@ -1742,7 +1684,7 @@ fn resolve_certify(
     if let Formula::Apply {
         reading: Reading::Sense(ident),
         args,
-        at,
+        ..
     } = &certify.head
     {
         if let Some((key, constraint)) = resolve_constraint_ident(
@@ -1795,9 +1737,6 @@ fn resolve_certify(
         let (key, sense) = resolve_sense_with_key(ident, senses, ctx.imports)?;
         if let Some(def) = defs.rules.get(&key) {
             let params = extract_certify_params(args, &sense, ident)?;
-            if sense.holes.is_empty() {
-                note(ctx, ident, Place::Sentence, *at);
-            }
             let cert_id = if scope_prefix.is_empty() {
                 format!("certify:{}", key.display())
             } else {
@@ -1887,7 +1826,7 @@ fn collect_cert_prereqs(
 
 fn resolve_ground(
     ground: &Ground,
-    names: &HashSet<String>,
+    names: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     defs: &Defs,
     scope_prefix: &str,
@@ -2314,11 +2253,11 @@ fn render_defined_body(
     }
 }
 
-/// Names and senses declared in `body` are visible inside the detail and
+/// Names, terms, and senses declared in `body` are visible inside the detail and
 /// nowhere else. The scope contributes the sentences it validates.
 fn resolve_detail(
     body: &[Form],
-    names: &HashSet<String>,
+    names: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     defs: &Defs,
     scope_prefix: &str,
@@ -2337,8 +2276,7 @@ fn resolve_detail(
     } else {
         format!("{scope_prefix}#detail{detail_id}")
     };
-    let (names, senses) = extend_scope_with_keys(body, names, senses, &detail_owner)?;
-    ctx.scopes.push(scope_decls(body));
+    let (names, senses) = extend_scope_with_keys(body, names, senses, &detail_owner, &mut ctx.terms)?;
     let mut defs = defs.clone();
     collect_defines(body, &names, &senses, &detail_owner, &mut defs, ctx)?;
     check_define_cycles(&defs.rules)?;
@@ -2370,14 +2308,12 @@ fn resolve_detail(
         ctx,
         assumptions,
     )?;
-    let scope = ctx.scopes.pop().expect("detail scope");
-    ctx.terms.extend(finish_scope(scope)?);
     Ok(Proposition::Scope { body })
 }
 
 fn resolve(
     formula: &Formula,
-    names: &HashSet<String>,
+    names: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     defs: &Defs,
     ctx: &mut Ctx<'_>,
@@ -2429,7 +2365,7 @@ fn resolve(
         Formula::Spec { .. } => Err(CompileError {
             message: "`spec` is only allowed as the body of `define`".into(),
         }),
-        Formula::Apply { reading, args, at } => {
+        Formula::Apply { reading, args, .. } => {
             if let Reading::Sense(ident) = reading {
                 if let Some((_, constraint)) = resolve_constraint_ident(
                     ident,
@@ -2457,9 +2393,9 @@ fn resolve(
             }
             let mut arg_spellings = Vec::with_capacity(args.len());
             for arg in args {
-                arg_spellings.push(resolve_arg(arg, names, senses, ctx)?);
+                arg_spellings.push(resolve_arg(arg, names, ctx)?);
             }
-            let (what, sense_key, template, holes, head) = match reading {
+            let (what, sense_key, template, holes) = match reading {
                 Reading::Sense(ident) => {
                     let (key, sense) = resolve_sense_with_key(ident, senses, ctx.imports)?;
                     (
@@ -2467,7 +2403,6 @@ fn resolve(
                         Some(key),
                         sense.template,
                         sense.holes,
-                        Some(ident),
                     )
                 }
                 Reading::Inline { template, holes } => (
@@ -2475,16 +2410,10 @@ fn resolve(
                     None,
                     template.clone(),
                     holes.clone(),
-                    None,
                 ),
             };
             if arg_spellings.len() != holes.len() {
                 return Err(arity_error(&what, &holes, arg_spellings.len()));
-            }
-            if holes.is_empty() {
-                if let Some(ident) = head {
-                    note(ctx, ident, Place::Sentence, *at);
-                }
             }
             resolve_applied_sentence(sense_key.as_ref(), &template, &arg_spellings, defs, ctx)
         }
@@ -2618,7 +2547,7 @@ fn instantiate_defined_body(
 
 fn require_raw_sentence(
     formula: &Formula,
-    names: &HashSet<String>,
+    names: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     ctx: &mut Ctx<'_>,
     message: &str,
@@ -2628,7 +2557,7 @@ fn require_raw_sentence(
 
 fn require_raw_sentence_with_key(
     formula: &Formula,
-    names: &HashSet<String>,
+    names: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     ctx: &mut Ctx<'_>,
     message: &str,
@@ -2654,7 +2583,7 @@ fn require_raw_sentence_with_key(
         remember(&mut ctx.expansions, &sentence)?;
         return Ok((sentence, None));
     }
-    let Formula::Apply { reading, args, at } = formula else {
+    let Formula::Apply { reading, args, .. } = formula else {
         return Err(CompileError {
             message: message.into(),
         });
@@ -2662,11 +2591,11 @@ fn require_raw_sentence_with_key(
     let mut shown_args = Vec::with_capacity(args.len());
     let mut grounded_args = Vec::with_capacity(args.len());
     for arg in args {
-        let spelling = resolve_arg(arg, names, senses, ctx)?;
+        let spelling = resolve_arg(arg, names, ctx)?;
         shown_args.push(spelling.shown);
         grounded_args.push(spelling.grounded);
     }
-    let (what, head_key, template, holes, head) = match reading {
+    let (what, head_key, template, holes) = match reading {
         Reading::Sense(ident) => {
             let (key, sense) = resolve_sense_with_key(ident, senses, ctx.imports)?;
             (
@@ -2674,7 +2603,6 @@ fn require_raw_sentence_with_key(
                 Some((ident.display(), key)),
                 sense.template,
                 sense.holes,
-                Some(ident),
             )
         }
         Reading::Inline { template, holes } => (
@@ -2682,16 +2610,10 @@ fn require_raw_sentence_with_key(
             None,
             template.clone(),
             holes.clone(),
-            None,
         ),
     };
     if shown_args.len() != holes.len() {
         return Err(arity_error(&what, &holes, shown_args.len()));
-    }
-    if holes.is_empty() {
-        if let Some(ident) = head {
-            note(ctx, ident, Place::Sentence, *at);
-        }
     }
     let text = apply(&template, &shown_args).map_err(|message| CompileError { message })?;
     let grounded = apply(&template, &grounded_args).map_err(|message| CompileError { message })?;
@@ -3164,7 +3086,8 @@ pub fn extend_scope(
                 }
                 senses.insert(sense.name.clone(), sense.clone());
             }
-            Form::Define(_)
+            Form::Term(_)
+            | Form::Define(_)
             | Form::Requirement(_)
             | Form::Certify(_)
             | Form::Ground(_)
@@ -3178,11 +3101,12 @@ pub fn extend_scope(
 
 fn extend_scope_with_keys(
     body: &[Form],
-    names: &HashSet<String>,
+    symbols: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     owner: &str,
-) -> Result<(HashSet<String>, HashMap<String, (SenseKey, Sense)>), CompileError> {
-    let mut names = names.clone();
+    all_terms: &mut BTreeSet<(String, String)>,
+) -> Result<(Symbols, HashMap<String, (SenseKey, Sense)>), CompileError> {
+    let mut symbols = symbols.clone();
     let mut senses = senses.clone();
     for form in body {
         match form {
@@ -3192,9 +3116,14 @@ fn extend_scope_with_keys(
                         message: format!("parameter `{name}` cannot appear inside a `detail`"),
                     });
                 }
-                if !names.insert(name.clone()) {
+                if !symbols.names.insert(name.clone()) {
                     return Err(CompileError {
                         message: format!("duplicate name `{name}`"),
+                    });
+                }
+                if symbols.terms.contains_key(name) {
+                    return Err(CompileError {
+                        message: format!("`{name}` is declared as both a name and a term"),
                     });
                 }
                 if senses.contains_key(name) {
@@ -3203,15 +3132,39 @@ fn extend_scope_with_keys(
                     });
                 }
             }
+            Form::Term(term) => {
+                if symbols.terms.contains_key(&term.name) {
+                    return Err(CompileError {
+                        message: format!("duplicate term `{}`", term.name),
+                    });
+                }
+                if symbols.names.contains(&term.name) {
+                    return Err(CompileError {
+                        message: format!("`{}` is declared as both a name and a term", term.name),
+                    });
+                }
+                if senses.contains_key(&term.name) {
+                    return Err(CompileError {
+                        message: format!("`{}` is declared as both a term and a sense", term.name),
+                    });
+                }
+                all_terms.insert((term.name.clone(), term.reading.clone()));
+                symbols.terms.insert(term.name.clone(), term.reading.clone());
+            }
             Form::Sense(sense) => {
                 if senses.contains_key(&sense.name) {
                     return Err(CompileError {
                         message: format!("duplicate sense `{}`", sense.name),
                     });
                 }
-                if names.contains(&sense.name) {
+                if symbols.names.contains(&sense.name) {
                     return Err(CompileError {
                         message: format!("`{}` is declared as both a name and a sense", sense.name),
+                    });
+                }
+                if symbols.terms.contains_key(&sense.name) {
+                    return Err(CompileError {
+                        message: format!("`{}` is declared as both a term and a sense", sense.name),
                     });
                 }
                 senses.insert(
@@ -3234,12 +3187,12 @@ fn extend_scope_with_keys(
             | Form::Formula(_) => {}
         }
     }
-    Ok((names, senses))
+    Ok((symbols, senses))
 }
 
 fn resolve_all(
     formulas: &[Formula],
-    names: &HashSet<String>,
+    names: &Symbols,
     senses: &HashMap<String, (SenseKey, Sense)>,
     defs: &Defs,
     ctx: &mut Ctx<'_>,
@@ -3251,69 +3204,60 @@ fn resolve_all(
     Ok(out)
 }
 
-fn resolve_arg(
-    arg: &Arg,
-    names: &HashSet<String>,
-    senses: &HashMap<String, (SenseKey, Sense)>,
-    ctx: &mut Ctx<'_>,
-) -> Result<Spelling, CompileError> {
+fn resolve_arg(arg: &Arg, symbols: &Symbols, ctx: &Ctx<'_>) -> Result<Spelling, CompileError> {
     match arg {
         Arg::Literal(text) => Ok(Spelling {
             shown: text.clone(),
             grounded: text.clone(),
         }),
-        Arg::Name(ident) => {
-            let name = resolve_name(ident, names, ctx.imports)?;
-            if ident.qualifier.is_none() {
-                if let Some(value) = ctx.param_values.get(&name) {
-                    return Ok(Spelling {
-                        shown: value.clone(),
-                        grounded: value.clone(),
-                    });
+        Arg::Name(ident) => match resolve_symbol(ident, symbols, ctx.imports)? {
+            ResolvedSymbol::Name(name) => {
+                if ident.qualifier.is_none() {
+                    if let Some(value) = ctx.param_values.get(&name) {
+                        return Ok(Spelling {
+                            shown: value.clone(),
+                            grounded: value.clone(),
+                        });
+                    }
                 }
+                Ok(Spelling {
+                    shown: name.clone(),
+                    grounded: name,
+                })
             }
-            Ok(Spelling {
-                shown: name.clone(),
-                grounded: name,
-            })
-        }
-        Arg::Term { ident, at } => {
-            let (_, sense) = resolve_sense_with_key(ident, senses, ctx.imports)?;
-            if !sense.holes.is_empty() {
-                return Err(arity_error(
-                    &format!("`{}`", ident.display()),
-                    &sense.holes,
-                    0,
-                ));
-            }
-            note(ctx, ident, Place::Term, *at);
-            Ok(Spelling {
-                shown: ident.name.clone(),
-                grounded: sense.template,
-            })
-        }
+            ResolvedSymbol::Term(name, reading) => Ok(Spelling {
+                shown: name,
+                grounded: reading,
+            }),
+        },
     }
 }
 
-fn resolve_name(
+fn resolve_symbol(
     ident: &Ident,
-    names: &HashSet<String>,
+    symbols: &Symbols,
     imports: &Imports,
-) -> Result<String, CompileError> {
+) -> Result<ResolvedSymbol, CompileError> {
     if let Some(qualifier) = &ident.qualifier {
         let namespace = required(qualifier, imports)?;
-        if !imports.opened[&namespace].names.contains(&ident.name) {
-            return Err(CompileError {
-                message: format!("`{}` is not a name in `{namespace}`", ident.name),
-            });
+        if imports.opened[&namespace].names.contains(&ident.name) {
+            return Ok(ResolvedSymbol::Name(ident.name.clone()));
         }
-        return Ok(ident.name.clone());
+        if let Some(reading) = imports.opened[&namespace].terms.get(&ident.name) {
+            return Ok(ResolvedSymbol::Term(ident.name.clone(), reading.clone()));
+        }
+        return Err(CompileError {
+            message: format!("`{}` is not a name or term in `{namespace}`", ident.name),
+        });
     }
-    if names.contains(&ident.name) {
-        return Ok(ident.name.clone());
+    if symbols.names.contains(&ident.name) {
+        return Ok(ResolvedSymbol::Name(ident.name.clone()));
+    }
+    if let Some(reading) = symbols.terms.get(&ident.name) {
+        return Ok(ResolvedSymbol::Term(ident.name.clone(), reading.clone()));
     }
     Err(CompileError {
-        message: format!("`{}` is not a declared name", ident.name),
+        message: format!("`{}` is not a declared name or term", ident.name),
     })
 }
 
@@ -3802,9 +3746,9 @@ mod tests {
         let c = compiled(
             r#"
 (name LogicReasoner)
-(sense LogicOutputTables "the tables named in a logic block's output_table_names")
+(term LogicOutputTables "the tables named in a logic block's output_table_names")
 (sense creates "{reasoner} plans deploy units that create {object}")
-(claim (creates LogicReasoner (LogicOutputTables)) (witness "logic.py"))
+(claim (creates LogicReasoner LogicOutputTables) (witness "logic.py"))
 "#,
         );
         let Proposition::Claim { sentence, .. } = &c.claims[0] else {
@@ -3825,55 +3769,52 @@ mod tests {
     }
 
     #[test]
-    fn a_nullary_sense_is_a_term_or_a_sentence() {
-        let err = compile(
-            &parse(
-                "\
-(sense LogicOutputTables \"the tables\")
-(sense creates \"{a} creates {b}\")
-(name R)
-(claim (creates R (LogicOutputTables)) (witness \"a.py\"))
-(claim (LogicOutputTables) (witness \"b.py\"))
-",
-            )
-            .unwrap(),
-        )
-        .unwrap_err();
-        assert_eq!(
-            err.message,
-            "\
-`LogicOutputTables` is used as a term at 4:19 and as a sentence at 5:8.
-A nullary sense reads either as a noun phrase or as a sentence, not both."
-        );
-
-        let across = compile(
+    fn terms_and_nullary_senses_stay_in_separate_positions() {
+        let term_as_claim = compile(
             &parse(
                 r#"
-(sense T "a noun phrase")
-(sense creates "{a} creates {b}")
-(name R)
-(detail
-  (claim (creates R (T)) (witness "a.py")))
-(detail
-  (claim (T) (witness "b.py")))
+(term LogicOutputTables "the tables")
+(claim (LogicOutputTables) (witness "b.py"))
 "#,
             )
             .unwrap(),
         )
         .unwrap_err();
         assert!(
-            across.message.contains("`T` is used as a term")
-                && across.message.contains("as a sentence"),
-            "{across}"
+            term_as_claim.message.contains("not a declared sense"),
+            "{term_as_claim}"
         );
+
+        let sense_as_arg = compile(
+            &parse(
+                r#"
+(name R)
+(sense Cap "cap holds")
+(sense creates "{a} creates {b}")
+(claim (creates R Cap) (witness "a.py"))
+"#,
+            )
+            .unwrap(),
+        )
+        .unwrap_err();
+        assert!(
+            sense_as_arg.message.contains("not a declared name or term"),
+            "{sense_as_arg}"
+        );
+
+        let clash = compile(
+            &parse("(name T) (term T \"the tables\")").unwrap(),
+        )
+        .unwrap_err();
+        assert!(clash.message.contains("both a name and a term"), "{clash}");
 
         let siblings = compiled(
             r#"
 (detail
-  (sense T "a noun phrase")
+  (term T "a noun phrase")
   (sense creates "{a} creates {b}")
   (name R)
-  (claim (creates R (T)) (witness "a.py")))
+  (claim (creates R T) (witness "a.py")))
 (detail
   (sense T "A statement holds.")
   (claim (T) (witness "b.py")))
@@ -3881,11 +3822,11 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
         );
         assert!(siblings
             .terms
-            .contains(&("T".to_string(), "a noun phrase".to_string(),)));
+            .contains(&("T".to_string(), "a noun phrase".to_string())));
         assert!(!siblings
             .terms
             .iter()
-            .any(|(name, template)| name == "T" && template == "A statement holds."));
+            .any(|(name, reading)| name == "T" && reading == "A statement holds."));
     }
 
     #[test]
@@ -3894,9 +3835,9 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
             &parse(
                 r#"
 (name R)
-(sense T "the tables")
+(term T "the tables")
 (sense creates "{a} creates {b}")
-(claim (creates R (T)) (witness "a.py"))
+(claim (creates R T) (witness "a.py"))
 (claim "later" (creates R "T"))
 "#,
             )
@@ -3906,26 +3847,6 @@ A nullary sense reads either as a noun phrase or as a sentence, not both."
         assert!(
             err.message
                 .contains("`R creates T` expands to `R creates the tables` and `R creates T`"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn a_term_with_holes_is_an_arity_error() {
-        let err = compile(
-            &parse(
-                r#"
-(name R)
-(sense holds "{a} holds {b}")
-(sense borrowed_from "{borrower} borrows from {lender}")
-(claim "c" (holds R (borrowed_from)))
-"#,
-            )
-            .unwrap(),
-        )
-        .unwrap_err();
-        assert!(
-            err.message.contains("`borrowed_from`") && err.message.contains("0 names"),
             "{err}"
         );
     }

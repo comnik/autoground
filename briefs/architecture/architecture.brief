@@ -6,11 +6,11 @@
 (name Oracle)
 (name JevOracle)
 
-(sense brief "a parsed brief, held in a Program value")
-(sense Claim "claim")
-(sense Witness "a witness (a Support::Witness)")
-(sense Sentence "a supporting sentence (a Support::Sentence)")
-(sense Connectives "and, or, and not")
+(term brief "a parsed brief, held in a Program value")
+(term Claim "claim")
+(term Witness "a witness (a Support::Witness)")
+(term Sentence "a supporting sentence (a Support::Sentence)")
+(term Connectives "and, or, and not")
 
 (sense compiles_to "the compiler turns {source} into a Compiled value whose claims field holds each {claim} of the brief, compiled to a Proposition")
 (sense judged_by "to judge a {claim}, the check module asks an {oracle}")
@@ -20,10 +20,10 @@
 (sense combines "the Proposition inside {sentence} can combine other propositions with {connectives}, and check computes the value of such a combination from the values of its operands without asking the oracle")
 (sense implemented_by "the {interface} trait is implemented by {implementation}")
 
-(claim (compiles_to (brief) (Claim))
+(claim (compiles_to brief Claim)
   (witness "../../src/compiler/mod.rs"))
 
-(claim (judged_by (Claim) Oracle)
+(claim (judged_by Claim Oracle)
   (and
     (claim "the check module asks an Oracle whether a witness entails a sentence"
       (witness "../../src/check/mod.rs" "../../src/oracle/mod.rs"))
@@ -35,28 +35,29 @@
 
 (claim (judges Oracle Support)
   (and
-    (comes_from Support (Witness))
-    (comes_from Support (Sentence))
+    (comes_from Support Witness)
+    (comes_from Support Sentence)
     "the check module asks an Oracle whether a witness entails a sentence"
     "the check module asks an Oracle whether supporting sentences establish a claim's sentence"))
 
-(claim (comes_from Support (Witness))
-  (witness "../../src/syntax/ast.rs"))
+(claim (comes_from Support Witness)
+  (claim "enum Support has a Witness variant with a paths field"
+    (witness "../../src/syntax/ast.rs")))
 
-(claim (comes_from Support (Sentence))
-  (witness "../../src/syntax/ast.rs"))
+(claim (comes_from Support Sentence)
+  (claim "enum Support has a variant Sentence(Box<Proposition>)"
+    (witness "../../src/syntax/ast.rs")))
 
-(claim (read_through (Witness) Universe)
+(claim (read_through Witness Universe)
   (witness "../../src/check/mod.rs" "../../src/universe/fs.rs"))
 
 (claim (implemented_by Universe Filesystem)
   (witness "../../src/universe/fs.rs"))
 
-(claim (combines (Sentence) (Connectives))
+(claim (combines Sentence Connectives)
   (and
-    (claim "enum Support has a variant Sentence(Box<Proposition>)"
-      (witness "../../src/syntax/ast.rs"))
-    (claim "Proposition has And, Or, and Not variants, whose operands are other propositions"
+    "enum Support has a variant Sentence(Box<Proposition>)"
+    (claim "enum Proposition has variants And(Vec<Proposition>), Or(Vec<Proposition>), and Not(Box<Proposition>)"
       (witness "../../src/syntax/ast.rs"))
     (claim "check computes the value of and, or, and not from the values of their operands, without asking the oracle"
       (witness "../../src/check/mod.rs" "../../src/value.rs"))))

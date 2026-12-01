@@ -62,11 +62,11 @@ Peeking at the underlying `arroyo-storevalue.brief`, we see the relevant names d
 (name invalidated)      ;; MissingValueReason members, returned by get(s, k)
 (name uninitialized)
 
-(sense NoStoreValue "without a StoreValue (get_storevalue returns nothing)")
+(term NoStoreValue "without a StoreValue (get_storevalue returns nothing)")
 ```
 
 There is no identifier for the absence of a value in the code, so Opus introduced
-`NoStoreValue` as a definition (refer to the [language docs](/docs/brief/language.md) to
+`NoStoreValue` as a term (refer to the [language docs](/docs/brief/language.md) to
 learn more). Opus calls this out explicitly in its response:
 
 > One point of terminology first. A StoreValue itself never changes state: it’s an immutable

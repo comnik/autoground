@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use super::ast::{
     Arg, At, Certify, ClauseSpan, Define, Form, Formula, Ground, GroundMode, Ident, Ns, Program,
-    Reading, Refer, Require, Requirement, Sense,
+    Reading, Refer, Require, Requirement, Sense, Term,
 };
 use super::template::hole_names;
 
@@ -534,6 +534,9 @@ fn lower_form(s: &Sexp) -> Result<(Form, Option<ClauseSpan>), ParseError> {
         Some(SexpKind::Symbol(head)) if head == "name" => {
             Ok((Form::Name(lower_name_decl(xs)?), None))
         }
+        Some(SexpKind::Symbol(head)) if head == "term" => {
+            Ok((Form::Term(lower_term(xs)?), None))
+        }
         Some(SexpKind::Symbol(head)) if head == "sense" => {
             Ok((Form::Sense(lower_sense(xs)?), None))
         }
@@ -606,6 +609,34 @@ fn lower_name_decl(xs: &[Sexp]) -> Result<String, ParseError> {
         return Ok(spelling);
     }
     declared_symbol(&xs[1], "name")
+}
+
+fn lower_term(xs: &[Sexp]) -> Result<Term, ParseError> {
+    if xs.len() != 3 {
+        return Err(err_at(
+            &xs[0],
+            "`term` takes a name and a reading, e.g. (term V1Endpoint \"POST /transaction\")",
+        ));
+    }
+    let name = declared_symbol(&xs[1], "term name")?;
+    let reading = match &xs[2].kind {
+        SexpKind::String(reading) => reading.clone(),
+        _ => {
+            return Err(err_at(
+                &xs[2],
+                "`term` reading must be a string",
+            ))
+        }
+    };
+    if reading.trim().is_empty() {
+        return Err(err_at(&xs[2], "`term` reading cannot be empty"));
+    }
+    reject_backticks(&xs[2], &reading, "readings")?;
+    let holes = hole_names(&reading).map_err(|message| err_at(&xs[2], message))?;
+    if !holes.is_empty() {
+        return Err(err_at(&xs[2], "`term` reading cannot contain `{holes}`"));
+    }
+    Ok(Term { name, reading })
 }
 
 fn lower_sense(xs: &[Sexp]) -> Result<Sense, ParseError> {
@@ -1113,22 +1144,7 @@ fn lower_arg(s: &Sexp) -> Result<Arg, ParseError> {
             reject_backticks(s, text, "string arguments")?;
             Ok(Arg::Literal(text.clone()))
         }
-        SexpKind::List(xs) if xs.len() == 1 => {
-            let SexpKind::Symbol(spelling) = &xs[0].kind else {
-                return Err(err_at(
-                    s,
-                    "an argument must be a name, a string, or a nullary sense",
-                ));
-            };
-            Ok(Arg::Term {
-                ident: use_symbol(&xs[0], spelling)?,
-                at: at_of(s),
-            })
-        }
-        _ => Err(err_at(
-            s,
-            "an argument must be a name, a string, or a nullary sense",
-        )),
+        _ => Err(err_at(s, "an argument must be a name, a term, or a string")),
     }
 }
 
@@ -1361,6 +1377,7 @@ fn is_reserved_word(spelling: &str) -> bool {
     matches!(
         spelling,
         "name"
+            | "term"
             | "sense"
             | "define"
             | "requirement"
@@ -1816,32 +1833,20 @@ mod tests {
     }
 
     #[test]
-    fn a_nullary_sense_is_an_argument() {
-        let program = parse(
-            "(claim (creates R (T)) (witness \"a.py\"))\n(claim (creates R (ns/T)) (witness \"b.py\"))\n",
-        )
-        .unwrap();
-        let args = |index: usize| {
-            let Formula::Claim { sentence, .. } = program.claims().nth(index).unwrap() else {
-                panic!("claim");
-            };
-            let Formula::Apply { args, .. } = sentence.as_ref() else {
-                panic!("apply");
-            };
-            args.clone()
-        };
-        match &args(0)[1] {
-            Arg::Term { ident, .. } => {
-                assert_eq!(ident.name, "T");
-                assert!(ident.qualifier.is_none());
-            }
-            other => panic!("term: {other:?}"),
-        }
-        match &args(1)[1] {
-            Arg::Term { ident, .. } => assert_eq!(ident.display(), "ns/T"),
-            other => panic!("qualified term: {other:?}"),
-        }
+    fn parses_term_declarations_and_rejects_holes_or_list_args() {
+        let program =
+            parse("(term MorningStar \"the bright celestial body\")\n(claim (is MorningStar Venus) (witness \"a.md\"))\n")
+                .unwrap();
+        let terms: Vec<_> = program.terms().collect();
+        assert_eq!(terms.len(), 1);
+        assert_eq!(terms[0].name, "MorningStar");
+        assert_eq!(terms[0].reading, "the bright celestial body");
+
+        let with_holes = parse("(term Bad \"a {hole} in a term\")").unwrap_err();
+        assert!(with_holes.message.contains("cannot contain `{holes}`"), "{with_holes}");
+
         for src in [
+            "(claim \"c\" (creates R (T)))",
             "(claim \"c\" (creates R (T U)))",
             "(claim \"c\" (creates R ()))",
             "(claim \"c\" (creates R (\"T\")))",
@@ -1850,7 +1855,7 @@ mod tests {
             let err = parse(src).unwrap_err();
             assert!(
                 err.message
-                    .contains("an argument must be a name, a string, or a nullary sense"),
+                    .contains("an argument must be a name, a term, or a string"),
                 "{src}: {err}"
             );
         }

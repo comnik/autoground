@@ -25,7 +25,7 @@ Pay special attention about the assumptions being made. Explicitly state each as
 
 The human brain pays a tax for every name it has to hold in working memory. If a brief grows past ten names in the mainline argument, see if you can collapse some of the details into `(detail)` scopes.
 
-Sometimes it is helpful to introduce a new name to use as an abbreviation, without affecting the semantic content of the brief. Refer to the documentation, which explains how to use nullary senses to capture such definitions.
+Sometimes it is helpful to introduce a new symbol to use as an abbreviation, without affecting the semantic content of the brief. Refer to the documentation, which explains how to use `term` declarations to capture such abbreviations.
 
 If `autoground check` doesn't accept your brief, break down your claims into smaller, more atomic propositions combined via `and`, `or`, or `not`. Use the opportunity to double check your own understanding. If you notice that you have to do unreasonable things to "trick" the judge, just surface that back to the user. The goal is building real understanding, not passing the check at all cost.
 

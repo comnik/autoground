@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path};
 
-use crate::syntax::{Program, Proposition, Refer, Sense, Sentence, Support};
+use crate::syntax::{Program, Proposition, Refer, Sense, Sentence, Support, Term};
 
 use super::scan::Loaded;
 use super::{
@@ -18,6 +18,7 @@ pub(crate) struct Item<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Name,
+    Term,
     Sense,
 }
 
@@ -206,6 +207,10 @@ pub(crate) fn environment(
         .map(|ns| ns.requires.as_slice())
         .unwrap_or(&[]);
     let names_here: HashSet<String> = program.names().map(|name| name.to_string()).collect();
+    let terms_here: HashMap<String, Term> = program
+        .terms()
+        .map(|term| (term.name.clone(), term.clone()))
+        .collect();
     let senses_here: HashMap<String, Sense> = program
         .senses()
         .map(|sense| (sense.name.clone(), sense.clone()))
@@ -220,6 +225,7 @@ pub(crate) fn environment(
         .collect();
 
     let mut imported_names: HashMap<String, String> = HashMap::new();
+    let mut imported_terms: HashMap<String, (String, Term)> = HashMap::new();
     let mut imported_senses: HashMap<String, (String, Sense)> = HashMap::new();
     let mut imported_defines: HashMap<SenseKey, (String, ResolvedDefine)> = HashMap::new();
     let mut imported_facts: HashMap<String, (String, Sentence)> = HashMap::new();
@@ -311,6 +317,11 @@ pub(crate) fn environment(
         }
         let declared_names: HashSet<String> =
             item.program.names().map(|name| name.to_string()).collect();
+        let declared_terms: HashMap<String, Term> = item
+            .program
+            .terms()
+            .map(|term| (term.name.clone(), term.clone()))
+            .collect();
         let declared_senses: HashMap<String, Sense> = item
             .program
             .senses()
@@ -324,6 +335,7 @@ pub(crate) fn environment(
             Refer::Nothing => Vec::new(),
             Refer::All => {
                 let mut all: Vec<_> = declared_names.iter().cloned().collect();
+                all.extend(declared_terms.keys().cloned());
                 all.extend(declared_senses.keys().cloned());
                 all.extend(declared_constraints.iter().cloned());
                 all
@@ -331,6 +343,7 @@ pub(crate) fn environment(
             Refer::Only(list) => {
                 for spelling in list {
                     if !declared_names.contains(spelling)
+                        && !declared_terms.contains_key(spelling)
                         && !declared_senses.contains_key(spelling)
                         && !declared_constraints.contains(spelling)
                     {
@@ -348,6 +361,7 @@ pub(crate) fn environment(
         for spelling in &spellings {
             if declared_constraints.contains(spelling) {
                 if names_here.contains(spelling)
+                    || terms_here.contains_key(spelling)
                     || senses_here.contains_key(spelling)
                     || constraints_here.contains(spelling)
                 {
@@ -360,6 +374,7 @@ pub(crate) fn environment(
                 }
                 if let Some(prev) = imported_names
                     .get(spelling)
+                    .or_else(|| imported_terms.get(spelling).map(|(ns, _)| ns))
                     .or_else(|| imported_senses.get(spelling).map(|(ns, _)| ns))
                     .or_else(|| imported_constraint_names.get(spelling).map(|(ns, _)| ns))
                 {
@@ -399,14 +414,27 @@ pub(crate) fn environment(
                 });
             }
             let as_name = declared_names.contains(spelling);
+            let as_term = declared_terms.contains_key(spelling);
             let as_sense = declared_senses.contains_key(spelling);
             if as_name && as_sense {
                 return Err(CompileError {
                     message: format!("`{spelling}` is declared as both a name and a sense"),
                 });
             }
+            if as_name && as_term {
+                return Err(CompileError {
+                    message: format!("`{spelling}` is declared as both a name and a term"),
+                });
+            }
+            if as_term && as_sense {
+                return Err(CompileError {
+                    message: format!("`{spelling}` is declared as both a term and a sense"),
+                });
+            }
             let binding = if as_name {
                 Binding::Name
+            } else if as_term {
+                Binding::Term(declared_terms[spelling].clone())
             } else {
                 Binding::Sense(declared_senses[spelling].clone())
             };
@@ -414,8 +442,10 @@ pub(crate) fn environment(
                 &mut Table {
                     here,
                     names_here: &names_here,
+                    terms_here: &terms_here,
                     senses_here: &senses_here,
                     imported_names: &mut imported_names,
+                    imported_terms: &mut imported_terms,
                     imported_senses: &mut imported_senses,
                 },
                 spelling,
@@ -467,6 +497,10 @@ pub(crate) fn environment(
             require.namespace.clone(),
             Opened {
                 names: declared_names,
+                terms: declared_terms
+                    .into_iter()
+                    .map(|(k, t)| (k, t.reading))
+                    .collect(),
                 senses: declared_senses,
             },
         );
@@ -487,8 +521,13 @@ pub(crate) fn environment(
             (spelling, sense)
         })
         .collect();
+    let terms = imported_terms
+        .into_iter()
+        .map(|(spelling, (_, term))| (spelling, term.reading))
+        .collect();
     Ok(Imports {
         names: imported_names.into_keys().collect(),
+        terms,
         senses,
         qualifiers,
         opened,
@@ -752,14 +791,17 @@ fn push_normalized(out: &mut Vec<String>, path: &str) {
 
 enum Binding {
     Name,
+    Term(Term),
     Sense(Sense),
 }
 
 struct Table<'a> {
     here: &'a str,
     names_here: &'a HashSet<String>,
+    terms_here: &'a HashMap<String, Term>,
     senses_here: &'a HashMap<String, Sense>,
     imported_names: &'a mut HashMap<String, String>,
+    imported_terms: &'a mut HashMap<String, (String, Term)>,
     imported_senses: &'a mut HashMap<String, (String, Sense)>,
 }
 
@@ -771,16 +813,23 @@ fn introduce(
 ) -> Result<(), CompileError> {
     let kind = match &binding {
         Binding::Name => Kind::Name,
+        Binding::Term(_) => Kind::Term,
         Binding::Sense(_) => Kind::Sense,
     };
     if table.names_here.contains(spelling) {
         return Err(clash(spelling, Kind::Name, table.here, kind, owner));
+    }
+    if table.terms_here.contains_key(spelling) {
+        return Err(clash(spelling, Kind::Term, table.here, kind, owner));
     }
     if table.senses_here.contains_key(spelling) {
         return Err(clash(spelling, Kind::Sense, table.here, kind, owner));
     }
     if let Some(prev) = table.imported_names.get(spelling) {
         return Err(clash(spelling, Kind::Name, prev, kind, owner));
+    }
+    if let Some((prev, _)) = table.imported_terms.get(spelling) {
+        return Err(clash(spelling, Kind::Term, prev, kind, owner));
     }
     if let Some((prev, _)) = table.imported_senses.get(spelling) {
         return Err(clash(spelling, Kind::Sense, prev, kind, owner));
@@ -790,6 +839,11 @@ fn introduce(
             table
                 .imported_names
                 .insert(spelling.to_string(), owner.to_string());
+        }
+        Binding::Term(term) => {
+            table
+                .imported_terms
+                .insert(spelling.to_string(), (owner.to_string(), term));
         }
         Binding::Sense(sense) => {
             table
@@ -822,6 +876,7 @@ fn clash(
 fn kind_word(kind: Kind) -> &'static str {
     match kind {
         Kind::Name => "name",
+        Kind::Term => "term",
         Kind::Sense => "sense",
     }
 }
@@ -1112,7 +1167,7 @@ mod tests {
             "lib.brief",
             r#"
 (ns lib)
-(sense LogicOutputTables "the tables named in output_table_names")
+(term LogicOutputTables "the tables named in output_table_names")
 (sense creates "{a} creates {b}")
 "#,
         )];
@@ -1120,7 +1175,7 @@ mod tests {
             r#"
 (ns app (:require [lib :as lib]))
 (name R)
-(assume (lib/creates R (lib/LogicOutputTables)))
+(assume (lib/creates R lib/LogicOutputTables))
 "#,
             &files,
         )
@@ -1136,29 +1191,40 @@ mod tests {
     }
 
     #[test]
-    fn a_referred_term_and_its_qualified_use_are_one_sense() {
+    fn a_referred_term_works_bare_and_cannot_be_used_as_a_sentence() {
         let files = vec![loaded(
             "lib.brief",
             r#"
 (ns lib)
-(sense LogicOutputTables "the tables")
+(term LogicOutputTables "the tables")
 "#,
         )];
-        let err = linked(
+        let ok = linked(
             r#"
 (ns app (:require [lib :as lib :refer [LogicOutputTables]]))
 (name R)
 (sense creates "{a} creates {b}")
-(assume (creates R (LogicOutputTables)))
+(assume (creates R LogicOutputTables))
+"#,
+            &files,
+        )
+        .unwrap();
+        let Proposition::Assume(sentence) = &ok.claims[0] else {
+            panic!("assume");
+        };
+        assert_eq!(sentence.text, "R creates LogicOutputTables");
+        assert_eq!(sentence.grounded, "R creates the tables");
+
+        let err = linked(
+            r#"
+(ns app (:require [lib :as lib :refer [LogicOutputTables]]))
 (assume (lib/LogicOutputTables))
 "#,
             &files,
         )
         .unwrap_err();
         assert!(
-            err.message
-                .contains("`LogicOutputTables` is used as a term")
-                && err.message.contains("as a sentence"),
+            err.message.contains("not a sense in `lib`"),
             "{err}"
         );
     }

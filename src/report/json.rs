@@ -150,6 +150,9 @@ pub fn dir_report(
 fn node_json(node: &Node, source: Option<&str>) -> Json {
     let mut out = Map::new();
     out.insert("text".into(), json!(node.text));
+    if let Some(expanded) = &node.expanded {
+        out.insert("expanded".into(), json!(expanded));
+    }
     if let Some(source) = source {
         out.insert("source".into(), json!(source));
     }
@@ -225,6 +228,7 @@ mod tests {
             claims: vec![
                 Node {
                     text: "a".into(),
+                    expanded: None,
                     value: Value::True,
                     failure: None,
                     verdict: Some(Verdict {
@@ -244,6 +248,7 @@ mod tests {
                 },
                 Node {
                     text: "b".into(),
+                    expanded: Some("expanded b".into()),
                     value: Value::Unknown,
                     failure: Some(Failure::CertificateFailed {
                         cert: "certify:acme/pagerank".into(),
@@ -271,11 +276,13 @@ mod tests {
         assert_eq!(doc["trace"], "/tmp/autoground/1/trace.jsonl");
         assert_eq!(doc["assumptions"], json!(["run came from gather-context.py"]));
         assert_eq!(doc["claims"][0]["value"], "true");
+        assert!(doc["claims"][0].get("expanded").is_none());
         assert_eq!(doc["claims"][0]["source"], "(claim \"a\" (witness \"f.txt\"))");
         assert!(doc["claims"][0].get("failure").is_none());
         assert_eq!(doc["claims"][0]["oracle"]["choice"], "entailed");
         assert_eq!(doc["claims"][0]["oracle"]["confidence"], 0.96);
         assert_eq!(doc["claims"][0]["oracle"]["probabilities"]["entailed"], 0.98);
+        assert_eq!(doc["claims"][1]["expanded"], "expanded b");
         assert!(doc["claims"][1].get("oracle").is_none());
         assert_eq!(doc["claims"][1]["failure"]["kind"], "certificate_failed");
         assert_eq!(doc["claims"][1]["failure"]["cert"], "certify:acme/pagerank");
