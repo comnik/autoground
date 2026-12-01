@@ -163,8 +163,8 @@ Applying names or terms to a sense constructs a fully formed sentence:
 
 Nullary senses are standalone propositions — they appear in claim or premise position (like
 `(claim (invariant) (witness ...))` or `(assume (invariant))`). Useful to refer to lemmas,
-theorems, invariants, or principles. To introduce abbreviations or abstract identifiers,
-`term` should be preferred.
+theorems, invariants, or principles. To introduce abbreviations or abstract identifiers, use
+`term` instead.
 
 Backticks are not allowed in readings or string arguments. Rely on `{role}` braces to
 delineate holes and write code identifiers in plain text — `autoground` reserves backticks
