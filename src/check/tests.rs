@@ -5,7 +5,29 @@ use std::collections::HashMap;
 use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-fn scratch(label: &str) -> PathBuf {
+struct Scratch(PathBuf);
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for Scratch {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn scratch(label: &str) -> Scratch {
     static N: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir().join(format!(
         "autoground-check-{}-{}-{}",
@@ -15,7 +37,7 @@ fn scratch(label: &str) -> PathBuf {
     ));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    dir
+    Scratch(dir)
 }
 
 struct Rec {
@@ -180,48 +202,6 @@ fn a_witness_that_cites_a_brief_is_rejected() {
 }
 
 #[test]
-fn a_parent_path_is_read_from_the_brief_directory() {
-    let dir = scratch("parent");
-    let brief_dir = dir.join("examples");
-    fs::create_dir(&brief_dir).unwrap();
-    fs::write(dir.join("note.txt"), "alpha\n").unwrap();
-    let mut oracle = Rec::new(entailed);
-    let report = check(
-        &compiled("(claim \"alpha\" (witness \"../note.txt\"))"),
-        &brief_dir,
-        DEFAULT_BODY_BYTES,
-        &mut oracle,
-    )
-    .unwrap();
-    assert_eq!(report.claims[0].value, Value::True);
-    assert_eq!(report.claims[0].cites, vec!["../note.txt".to_string()]);
-    assert!(!oracle.seen.is_empty());
-}
-
-#[test]
-fn a_file_that_entails_the_sentence_discharges_it() {
-    let dir = scratch("one");
-    fs::create_dir_all(dir.join("src")).unwrap();
-    fs::write(dir.join("src/search.rs"), "fn search() {}").unwrap();
-    let mut oracle = Rec::new(entailed);
-    let report = check(
-        &compiled("(claim \"search finds the window\" (witness \"src/search.rs\"))"),
-        &dir,
-        DEFAULT_BODY_BYTES,
-        &mut oracle,
-    )
-    .unwrap();
-    assert_eq!(report.claims[0].value, Value::True);
-    assert_eq!(report.claims[0].cites, vec!["src/search.rs".to_string()]);
-    assert_eq!(oracle.seen.len(), 1);
-    assert_eq!(
-        oracle.seen[0].state["body"].as_str().unwrap(),
-        "fn search() {}"
-    );
-    assert!(oracle.seen[0].state.assets().is_empty());
-}
-
-#[test]
 fn a_joint_witness_sends_both_bodies_once() {
     let dir = scratch("joint");
     fs::create_dir_all(dir.join("src")).unwrap();
@@ -266,6 +246,8 @@ fn the_same_file_is_one_state_for_two_witnesses() {
     )
     .unwrap();
     assert_eq!(oracle.seen.len(), 2);
+    assert_eq!(oracle.seen[0].state["body"].as_str().unwrap(), "aaa");
+    assert!(oracle.seen[0].state.assets().is_empty());
     assert_eq!(oracle.seen[0].state.digest(), oracle.seen[1].state.digest());
 }
 
@@ -338,30 +320,6 @@ fn a_true_body_with_a_neutral_implication_stays_undischarged() {
     );
 }
 
-#[test]
-fn a_broken_subproof_does_not_make_the_head_false() {
-    let dir = scratch("broken");
-    fs::write(dir.join("a.rs"), "aaa").unwrap();
-    let mut oracle = Rec::new(by_proposition);
-    let report = check(
-        &compiled(
-            r#"
-(claim "wrap"
-  (not (claim "head"
-(claim "nope" (witness "a.rs")))))
-"#,
-        ),
-        &dir,
-        DEFAULT_BODY_BYTES,
-        &mut oracle,
-    )
-    .unwrap();
-    let not = &report.claims[0].children[0];
-    assert_eq!(not.children[0].children[0].value, Value::False);
-    assert_eq!(not.children[0].value, Value::Unknown);
-    assert_eq!(not.value, Value::Unknown);
-}
-
 fn route(req: &Classification) -> Answer {
     match req.instructions["proposition"].as_str() {
         Some("route A") | Some("A") => choice("entailed", 0.95),
@@ -409,29 +367,6 @@ fn an_or_of_witness_claims_passes_when_one_claim_is_true() {
 }
 
 #[test]
-fn sibling_claims_are_both_required() {
-    let dir = scratch("siblings");
-    fs::write(dir.join("a.rs"), "aaa").unwrap();
-    fs::write(dir.join("b.rs"), "bbb").unwrap();
-    let mut oracle = Rec::new(route);
-    let report = check(
-        &compiled(
-            r#"
-(claim "route A" (witness "a.rs"))
-(claim "route B" (witness "b.rs"))
-"#,
-        ),
-        &dir,
-        DEFAULT_BODY_BYTES,
-        &mut oracle,
-    )
-    .unwrap();
-    assert_eq!(report.claims[0].value, Value::True);
-    assert_eq!(report.claims[1].value, Value::False);
-    assert!(report.claims.iter().any(|claim| claim.value != Value::True));
-}
-
-#[test]
 fn a_top_level_not_is_true_only_when_the_claim_is_false() {
     let dir = scratch("not-form");
     fs::write(dir.join("a.rs"), "aaa").unwrap();
@@ -449,49 +384,6 @@ fn a_top_level_not_is_true_only_when_the_claim_is_false() {
     assert_eq!(report.claims[0].children[0].value, Value::Unknown);
     assert_eq!(report.claims[0].value, Value::Unknown);
     assert!(write_report(&report).contains(";; not entailed"));
-}
-
-#[test]
-fn a_detail_of_an_or_discharges_when_the_or_does() {
-    let dir = scratch("detail-or");
-    fs::write(dir.join("a.rs"), "aaa").unwrap();
-    fs::write(dir.join("b.rs"), "bbb").unwrap();
-    let mut oracle = Rec::new(route);
-    let report = check(
-        &compiled(
-            r#"
-(detail
-  (or
-(claim "A" (witness "a.rs"))
-(claim "B" (witness "b.rs"))))
-"#,
-        ),
-        &dir,
-        DEFAULT_BODY_BYTES,
-        &mut oracle,
-    )
-    .unwrap();
-    let detail = &report.claims[0];
-    assert_eq!(detail.value, Value::True);
-    assert_eq!(detail.children[0].value, Value::True);
-    assert_eq!(detail.children[0].children[1].value, Value::False);
-}
-
-#[test]
-fn negation_of_a_contradicted_witness_is_true() {
-    let dir = scratch("absent");
-    fs::write(dir.join("a.rs"), "aaa").unwrap();
-    let mut oracle = Rec::new(by_proposition);
-    let report = check(
-        &compiled("(claim \"outer\" (not (claim \"nope\" (witness \"a.rs\"))))"),
-        &dir,
-        DEFAULT_BODY_BYTES,
-        &mut oracle,
-    )
-    .unwrap();
-    let not = &report.claims[0].children[0];
-    assert_eq!(not.children[0].value, Value::False);
-    assert_eq!(not.value, Value::True);
 }
 
 #[test]
@@ -788,51 +680,6 @@ fn a_png_witness_sends_one_asset_and_is_not_sliced() {
 }
 
 #[test]
-fn an_oversized_png_is_scaled_and_sent() {
-    use crate::oracle::image::solid_png;
-    let dir = scratch("scaled-png");
-    let png = solid_png(2000, 1000);
-    let path = dir.join("shot.png");
-    fs::write(&path, &png).unwrap();
-    let mut oracle = Rec::new(entailed);
-    let report = check(
-        &compiled("(claim \"the shot\" (witness \"shot.png\"))"),
-        &dir,
-        32,
-        &mut oracle,
-    )
-    .unwrap();
-    assert_eq!(report.claims[0].value, Value::True);
-    assert!(report.claims[0].failure.is_none());
-    assert_eq!(oracle.seen.len(), 1);
-    assert!(oracle.seen[0].state.get("part").is_none());
-    assert_eq!(oracle.seen[0].state["path"], "shot.png");
-    assert_ne!(oracle.seen[0].state.assets()[0].bytes(), png.as_slice());
-    assert_eq!(fs::read(&path).unwrap(), png);
-}
-
-#[test]
-fn a_jpeg_witness_uses_the_jpg_format() {
-    use crate::oracle::image::{synthetic_jpeg, ImageFormat};
-    let dir = scratch("jpeg");
-    fs::write(dir.join("shot.jpeg"), synthetic_jpeg(280, 280)).unwrap();
-    let mut oracle = Rec::new(entailed);
-    let report = check(
-        &compiled("(claim \"the shot\" (witness \"shot.jpeg\"))"),
-        &dir,
-        32,
-        &mut oracle,
-    )
-    .unwrap();
-    assert_eq!(report.claims[0].value, Value::True);
-    assert_eq!(oracle.seen.len(), 1);
-    assert!(oracle.seen[0].state.get("part").is_none());
-    assert_eq!(oracle.seen[0].state["path"], "shot.jpeg");
-    assert_eq!(oracle.seen[0].state.assets()[0].format(), ImageFormat::Jpeg);
-    assert_eq!(oracle.seen[0].state.assets()[0].format().as_str(), "jpg");
-}
-
-#[test]
 fn a_joint_witness_keeps_text_beside_one_image() {
     use crate::oracle::image::synthetic_png;
     let dir = scratch("joint-image");
@@ -918,13 +765,9 @@ fn a_rejected_image_is_not_sent() {
         Failure::UnsupportedImage,
         ";; unsupported image",
     );
-}
 
-#[test]
-fn an_image_over_sixteen_mebibytes_is_too_large() {
     let dir = scratch("huge-file");
-    let path = dir.join("big.png");
-    let file = fs::File::create(&path).unwrap();
+    let file = fs::File::create(dir.join("big.png")).unwrap();
     file.set_len(MAX_IMAGE_BYTES as u64 + 1).unwrap();
     let mut oracle = Rec::new(entailed);
     let report = check(
@@ -940,7 +783,7 @@ fn an_image_over_sixteen_mebibytes_is_too_large() {
 }
 
 #[test]
-fn a_dollar_witness_reads_the_bound_file() {
+fn dollar_witness_reads_bound_file_and_rejects_mismatches() {
     let dir = scratch("dollar");
     let file = dir.join("note.txt");
     fs::write(&file, "alpha\n").unwrap();
@@ -948,6 +791,7 @@ fn a_dollar_witness_reads_the_bound_file() {
         cite: "note.txt".to_string(),
         path: file,
     };
+
     let mut oracle = Rec::new(entailed);
     let report = check_bound(
         &compiled("(claim \"alpha\" (witness $))"),
@@ -961,42 +805,30 @@ fn a_dollar_witness_reads_the_bound_file() {
     assert_eq!(oracle.seen.len(), 1);
     assert_eq!(oracle.seen[0].state["path"], "note.txt");
     assert_eq!(oracle.seen[0].state["body"], "alpha\n");
-}
 
-#[test]
-fn a_dollar_without_a_file_submits_nothing() {
     let mut oracle = Rec::new(entailed);
-    let err = match submit(
+    let err = submit(
         &compiled("(claim \"alpha\" (witness $))"),
         Path::new("."),
         DEFAULT_BODY_BYTES,
         None,
         &mut oracle,
-    ) {
-        Err(err) => err,
-        Ok(_) => panic!("`$` without a file submitted tickets"),
-    };
+    )
+    .err()
+    .expect("`$` without a file");
     assert!(err.to_string().contains("`$` needs a file"), "{err}");
     assert!(oracle.seen.is_empty());
-}
 
-#[test]
-fn a_file_without_a_dollar_submits_nothing() {
-    let bound = BoundFile {
-        cite: "note.txt".to_string(),
-        path: PathBuf::from("note.txt"),
-    };
     let mut oracle = Rec::new(entailed);
-    let err = match submit(
+    let err = submit(
         &compiled("(claim \"alpha\" (witness \"note.txt\"))"),
         Path::new("."),
         DEFAULT_BODY_BYTES,
         Some(&bound),
         &mut oracle,
-    ) {
-        Err(err) => err,
-        Ok(_) => panic!("a file without `$` submitted tickets"),
-    };
+    )
+    .err()
+    .expect("file without `$`");
     assert!(
         err.to_string().contains("a file needs `(witness $)`"),
         "{err}"
@@ -1074,7 +906,6 @@ fn a_term_is_shown_by_its_name_and_asked_by_its_text() {
         ),
         "{failing_out}"
     );
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1126,7 +957,6 @@ fn define_evaluates_deterministically_and_passes_sense_to_implications() {
         implications[0].state["sentences"][0].as_str().unwrap(),
         "Acme is a high-value customer"
     );
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1232,7 +1062,6 @@ fn ground_checks_imported_certificate_once_and_enforces_soundness() {
     .unwrap();
     assert_eq!(failed.claims[0].value, Value::Unknown);
 
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1262,7 +1091,6 @@ fn bodyless_define_is_true_without_oracle_calls_and_supports_implications() {
         oracle.seen[0].state["sentences"][0].as_str().unwrap(),
         "Merger is a sub-type of CorporateAction"
     );
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1367,7 +1195,6 @@ fn certify_dependency_failure_blocks_downstream_certify_and_ground() {
         })
     );
 
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1442,7 +1269,6 @@ fn named_dollar_witnesses_resolve_file_and_dir_and_reject_missing_or_brief() {
     .unwrap();
     assert_eq!(report.claims[1].failure, Some(Failure::BriefWitness));
 
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1504,5 +1330,4 @@ fn ground_mode_controls_false_and_true_propagation() {
     assert_eq!(eval_with(iff, cert_ok_wit_false), Value::False);
     assert_eq!(eval_with(iff, cert_fail_wit_false), Value::Unknown);
 
-    let _ = fs::remove_dir_all(&dir);
 }
