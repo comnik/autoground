@@ -4,7 +4,9 @@ use crate::syntax::{Program, Proposition};
 
 use super::link::{environment, link, link_module_with_bindings, resolve_dependencies};
 use super::scan::Loaded;
-use super::{compile_module, CompileError, Compiled, CompiledModule, SenseKey};
+use super::{
+    compile_module, CompileError, Compiled, CompiledModule, DefinedBody, Imports, SenseKey,
+};
 
 #[derive(Debug, Clone)]
 pub struct AgainstReport {
@@ -96,9 +98,8 @@ pub fn compare_against_with_bindings(
         program: ontology.clone(),
     });
 
-    let (rule_obligations, fact_obligations) =
-        collect_ontology_obligations(ontology, ontology_path, &trusted_files)?;
-    if rule_obligations.is_empty() && fact_obligations.is_empty() {
+    let obligations = collect_ontology_obligations(ontology, ontology_path, &trusted_files)?;
+    if obligations.rules.is_empty() && obligations.facts.is_empty() {
         return Err(CompileError {
             message: format!("ontology `{}` declares no definitions to certify", onto_ns.name),
         });
@@ -112,46 +113,66 @@ pub fn compare_against_with_bindings(
     let mut assumptions = cert_module.compiled.assumptions.clone();
     let mut missing_certifies = Vec::new();
 
-    for key in &rule_obligations {
-        if cert_module.certifies.contains_key(key) {
-            continue;
-        }
-        if let Some(imported) = cert_imports.certifies.get(key) {
-            if seen_extra_certs.insert(imported.cert_id.clone()) {
-                extra_claims.push(Proposition::Scope {
-                    body: imported.certificate.clone(),
-                });
-                for assumption in &imported.assumptions {
-                    if !assumptions.contains(assumption) {
-                        assumptions.push(assumption.clone());
-                    }
+    let mut push_imported = |used: ImportedUse<'_>| {
+        if seen_extra_certs.insert(used.cert_id.to_string()) {
+            extra_claims.push(Proposition::Scope {
+                body: used.certificate.to_vec(),
+            });
+            for assumption in used.assumptions {
+                if !assumptions.contains(assumption) {
+                    assumptions.push(assumption.clone());
                 }
             }
-            continue;
         }
-        let label = if key.owner == onto_ns.name {
-            key.name.clone()
-        } else {
-            key.display()
-        };
-        missing_certifies.push(label);
+    };
+
+    for obligation in &obligations.rules {
+        match obligation {
+            RuleObligation::Constraint(key) => {
+                if cert_module.certifies.contains_key(key) {
+                    continue;
+                }
+                if let Some(imported) = cert_imports.certifies.get(key) {
+                    push_imported(ImportedUse {
+                        cert_id: &imported.cert_id,
+                        certificate: &imported.certificate,
+                        assumptions: &imported.assumptions,
+                    });
+                    continue;
+                }
+                missing_certifies.push(format_obligation_key(key, &onto_ns.name));
+            }
+            RuleObligation::Define(key) => {
+                let mut visiting = HashSet::new();
+                let mut used = Vec::new();
+                if realize_sense(
+                    key,
+                    &obligations.define_bodies,
+                    &cert_module,
+                    &cert_imports,
+                    &mut visiting,
+                    &mut used,
+                ) {
+                    for item in used {
+                        push_imported(item);
+                    }
+                    continue;
+                }
+                missing_certifies.push(format_obligation_key(key, &onto_ns.name));
+            }
+        }
     }
 
-    for fact in &fact_obligations {
+    for fact in &obligations.facts {
         if cert_module.certified_facts.contains_key(fact) {
             continue;
         }
         if let Some(imported) = cert_imports.certified_facts.get(fact) {
-            if seen_extra_certs.insert(imported.cert_id.clone()) {
-                extra_claims.push(Proposition::Scope {
-                    body: imported.certificate.clone(),
-                });
-                for assumption in &imported.assumptions {
-                    if !assumptions.contains(assumption) {
-                        assumptions.push(assumption.clone());
-                    }
-                }
-            }
+            push_imported(ImportedUse {
+                cert_id: &imported.cert_id,
+                certificate: &imported.certificate,
+                assumptions: &imported.assumptions,
+            });
             continue;
         }
         missing_certifies.push(fact.clone());
@@ -180,14 +201,165 @@ pub fn compare_against_with_bindings(
     })
 }
 
+enum RuleObligation {
+    Define(SenseKey),
+    Constraint(SenseKey),
+}
+
+struct OntologyObligations {
+    rules: Vec<RuleObligation>,
+    define_bodies: HashMap<SenseKey, DefinedBody>,
+    facts: Vec<String>,
+}
+
+struct ImportedUse<'a> {
+    cert_id: &'a str,
+    certificate: &'a [Proposition],
+    assumptions: &'a [String],
+}
+
+fn format_obligation_key(key: &SenseKey, onto_ns: &str) -> String {
+    if key.owner == onto_ns {
+        key.name.clone()
+    } else {
+        key.display()
+    }
+}
+
+/// Only trusted ontology `define`s are unfolded here; an untrusted certificate
+/// cannot satisfy an ontology obligation by re-defining a leaf sense without proof.
+fn realize_sense<'a>(
+    key: &SenseKey,
+    trusted_defines: &HashMap<SenseKey, DefinedBody>,
+    cert_module: &'a CompiledModule,
+    cert_imports: &'a Imports,
+    visiting: &mut HashSet<SenseKey>,
+    used: &mut Vec<ImportedUse<'a>>,
+) -> bool {
+    if cert_module.certifies.contains_key(key) || cert_module.grounds.contains_key(key) {
+        return true;
+    }
+    let mut imported_direct = false;
+    if let Some(imported) = cert_imports.certifies.get(key) {
+        used.push(ImportedUse {
+            cert_id: &imported.cert_id,
+            certificate: &imported.certificate,
+            assumptions: &imported.assumptions,
+        });
+        imported_direct = true;
+    }
+    if let Some(imported) = cert_imports.grounds.get(key) {
+        used.push(ImportedUse {
+            cert_id: &imported.cert_id,
+            certificate: &imported.certificate,
+            assumptions: &imported.assumptions,
+        });
+        imported_direct = true;
+    }
+    if imported_direct {
+        return true;
+    }
+    let Some(body) = trusted_defines.get(key) else {
+        return false;
+    };
+    if !visiting.insert(key.clone()) {
+        return false;
+    }
+    let mut branch_used = Vec::new();
+    let ok = realize_body(
+        body,
+        trusted_defines,
+        cert_module,
+        cert_imports,
+        visiting,
+        &mut branch_used,
+    );
+    visiting.remove(key);
+    if ok {
+        used.extend(branch_used);
+    }
+    ok
+}
+
+fn realize_body<'a>(
+    body: &DefinedBody,
+    trusted_defines: &HashMap<SenseKey, DefinedBody>,
+    cert_module: &'a CompiledModule,
+    cert_imports: &'a Imports,
+    visiting: &mut HashSet<SenseKey>,
+    used: &mut Vec<ImportedUse<'a>>,
+) -> bool {
+    match body {
+        DefinedBody::And(xs) | DefinedBody::Or(xs) => {
+            !xs.is_empty()
+                && xs.iter().all(|x| {
+                    realize_body(
+                        x,
+                        trusted_defines,
+                        cert_module,
+                        cert_imports,
+                        visiting,
+                        used,
+                    )
+                })
+        }
+        DefinedBody::Not(inner) => realize_body(
+            inner,
+            trusted_defines,
+            cert_module,
+            cert_imports,
+            visiting,
+            used,
+        ),
+        DefinedBody::Implies {
+            antecedent,
+            consequent,
+        } => {
+            realize_body(
+                antecedent,
+                trusted_defines,
+                cert_module,
+                cert_imports,
+                visiting,
+                used,
+            ) && realize_body(
+                consequent,
+                trusted_defines,
+                cert_module,
+                cert_imports,
+                visiting,
+                used,
+            )
+        }
+        DefinedBody::Apply {
+            sense_key: Some(key),
+            ..
+        } => realize_sense(
+            key,
+            trusted_defines,
+            cert_module,
+            cert_imports,
+            visiting,
+            used,
+        ),
+        DefinedBody::Apply {
+            sense_key: None, ..
+        }
+        | DefinedBody::Exists { .. }
+        | DefinedBody::Forall { .. }
+        | DefinedBody::Spec { .. } => false,
+    }
+}
+
 fn collect_ontology_obligations(
     ontology: &Program,
     ontology_path: &str,
     files: &[Loaded],
-) -> Result<(Vec<SenseKey>, Vec<String>), CompileError> {
+) -> Result<OntologyObligations, CompileError> {
     let (index, order) = resolve_dependencies(ontology, Some(ontology_path), files)?;
     let mut modules: HashMap<String, CompiledModule> = HashMap::new();
     let mut rules = Vec::new();
+    let mut define_bodies = HashMap::new();
     let mut facts = Vec::new();
     let mut seen_rules = HashSet::new();
     let mut seen_facts = HashSet::new();
@@ -200,12 +372,15 @@ fn collect_ontology_obligations(
         })?;
         for key in &module.define_order {
             if seen_rules.insert(key.clone()) {
-                rules.push(key.clone());
+                rules.push(RuleObligation::Define(key.clone()));
+            }
+            if let Some(def) = module.defines.get(key) {
+                define_bodies.insert(key.clone(), def.body.clone());
             }
         }
         for key in &module.constraint_order {
             if seen_rules.insert(key.clone()) {
-                rules.push(key.clone());
+                rules.push(RuleObligation::Constraint(key.clone()));
             }
         }
         for fact in &module.fact_order {
@@ -220,12 +395,15 @@ fn collect_ontology_obligations(
     let root = compile_module(ontology, &imports)?;
     for key in &root.define_order {
         if seen_rules.insert(key.clone()) {
-            rules.push(key.clone());
+            rules.push(RuleObligation::Define(key.clone()));
+        }
+        if let Some(def) = root.defines.get(key) {
+            define_bodies.insert(key.clone(), def.body.clone());
         }
     }
     for key in &root.constraint_order {
         if seen_rules.insert(key.clone()) {
-            rules.push(key.clone());
+            rules.push(RuleObligation::Constraint(key.clone()));
         }
     }
     for fact in &root.fact_order {
@@ -233,7 +411,11 @@ fn collect_ontology_obligations(
             facts.push(fact.clone());
         }
     }
-    Ok((rules, facts))
+    Ok(OntologyObligations {
+        rules,
+        define_bodies,
+        facts,
+    })
 }
 
 #[cfg(test)]
@@ -430,5 +612,148 @@ mod tests {
         )
         .unwrap();
         assert_eq!(missing_report.missing_certifies, vec!["all_p_nonneg"]);
+    }
+
+    #[test]
+    fn compare_realizes_compositional_defines_via_kernel_unfolding_and_ground() {
+        let ontology = parse(
+            r#"
+(ns pr.ontology)
+(sense touches_api "{pr} touches the public API")
+(sense touches_cli "{pr} touches the CLI")
+(sense is_internal "{pr} is internal-only")
+(sense affects_ui "{pr} affects the UI")
+(sense needs_review "{pr} needs review")
+(define (affects_ui pr)
+  (or (touches_api pr) (and (touches_cli pr) (not (is_internal pr)))))
+(define (needs_review pr)
+  (implies (not (is_internal pr)) (affects_ui pr)))
+(requirement always_checkable
+  (forall [pr] (implies (affects_ui pr) (needs_review pr))))
+"#,
+        )
+        .unwrap();
+
+        // Grounding the leaf senses directly realizes both compositional defines,
+        // while the named requirement still needs direct `certify`.
+        let grounded_cert = parse(
+            r#"
+(ns pr.cert (:require [pr.ontology :refer :all]))
+(ground (iff (witness $run/surface.json) (touches_api pr)) (witness "collect.py"))
+(ground (iff (witness $run/surface.json) (touches_cli pr)) (witness "collect.py"))
+(ground (implies (witness $run/meta.json) (is_internal pr)) (witness "collect.py"))
+(certify (always_checkable) (witness "collect.py"))
+"#,
+        )
+        .unwrap();
+        let ok = compare_against(
+            &grounded_cert,
+            Some("pr/cert.brief"),
+            &ontology,
+            "pr/ontology.brief",
+            None,
+            &[],
+        )
+        .unwrap();
+        assert!(!ok.has_failures(), "{}", ok.format_failures());
+
+        // Missing one leaf ground fails both defines that depend on it.
+        let missing_leaf = parse(
+            r#"
+(ns pr.cert (:require [pr.ontology :refer :all]))
+(ground (iff (witness $run/surface.json) (touches_api pr)) (witness "collect.py"))
+(ground (implies (witness $run/meta.json) (is_internal pr)) (witness "collect.py"))
+(certify (always_checkable) (witness "collect.py"))
+"#,
+        )
+        .unwrap();
+        let missing_report = compare_against(
+            &missing_leaf,
+            Some("pr/cert.brief"),
+            &ontology,
+            "pr/ontology.brief",
+            None,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            missing_report.missing_certifies,
+            vec!["affects_ui", "needs_review"]
+        );
+
+        // An untrusted `define` in the certificate cannot bypass grounding a leaf sense.
+        let smuggled_define = parse(
+            r#"
+(ns pr.cheat (:require [pr.ontology :refer :all]))
+(sense dummy "{pr} is a PR")
+(ground (iff (witness $run/surface.json) (dummy pr)) (witness "collect.py"))
+(define (touches_cli pr) (dummy pr))
+(ground (iff (witness $run/surface.json) (touches_api pr)) (witness "collect.py"))
+(ground (implies (witness $run/meta.json) (is_internal pr)) (witness "collect.py"))
+(certify (always_checkable) (witness "collect.py"))
+"#,
+        )
+        .unwrap();
+        let cheat_report = compare_against(
+            &smuggled_define,
+            Some("pr/cheat.brief"),
+            &ontology,
+            "pr/ontology.brief",
+            None,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            cheat_report.missing_certifies,
+            vec!["affects_ui", "needs_review"]
+        );
+
+        // Umbrella requiring sub-certificates pulls imported `ground` certificates
+        // and audits their assumptions.
+        let files = vec![
+            loaded(
+                "pr/leaves.brief",
+                r#"
+(ns pr.leaves (:require [pr.ontology :refer :all]))
+(assume "surface.json is complete")
+(ground (iff (witness $run/surface.json) (touches_api pr))
+  (and "surface.json is complete" (claim "collector writes api" (witness "collect.py"))))
+(ground (iff (witness $run/surface.json) (touches_cli pr))
+  (and "surface.json is complete" (claim "collector writes cli" (witness "collect.py"))))
+(ground (implies (witness $run/meta.json) (is_internal pr)) (witness "collect.py"))
+"#,
+            ),
+            loaded(
+                "pr/req.brief",
+                r#"
+(ns pr.req (:require [pr.ontology :refer :all]))
+(certify (always_checkable) (witness "collect.py"))
+"#,
+            ),
+        ];
+        let umbrella = parse(
+            r#"
+(ns pr.all
+  (:require
+    [pr.leaves]
+    [pr.req]))
+"#,
+        )
+        .unwrap();
+        let umbrella_report = compare_against(
+            &umbrella,
+            Some("pr/all.brief"),
+            &ontology,
+            "pr/ontology.brief",
+            None,
+            &files,
+        )
+        .unwrap();
+        assert!(umbrella_report.missing_certifies.is_empty());
+        assert_eq!(umbrella_report.extra_claims.len(), 4);
+        assert_eq!(
+            umbrella_report.unaccepted_assumptions,
+            vec!["surface.json is complete"]
+        );
     }
 }

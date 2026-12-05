@@ -282,8 +282,7 @@ interpretation by the oracle.
 - **Sense definitions (`define`):** `(define (<sense> <params>...) <body>)` introduces a
   *definitional* obligation (`head ⇔ body`) and gives the compiler directed ownership of
   `<sense>`. That ownership checks acyclicity, lets `certify` check each definition one layer
-  at a time while tracking upstream dependencies automatically, unfolds ungrounded uses, and
-  lets `ground` bind `<sense>` to derived data artifacts.
+  at a time while tracking upstream dependencies automatically, and unfolds ungrounded uses.
 - **Quantifiers and implication:** inside `requirement` and `define` bodies you can use
   `and`, `or`, `not`, `implies`, `(exists [v ...] <body>)`, and `(forall [v ...] <body>)`.
 - **External formal specs:** `(requirement <name> (spec "specs/model.lean"))` or
@@ -337,9 +336,10 @@ decomposing the proof into smaller lemmas:
 - For `(spec ...)` definitions and requirements, a `(witness ...)` support automatically
   receives the spec file(s) alongside the implementation files as a joint witness.
 - When `autoground check cert.brief --against ontology.brief [--assumptions allow.brief]` is
-  run, `autoground` pins the ontology namespace, verifies 100% `requirement` and `define`
-  coverage, and checks that every used assumption appears in the allowlist before making any
-  oracle calls.
+  run, `autoground` pins the ontology namespace, verifies every `requirement` is certified and
+  every `define` is realized (directly via `certify` or `ground`, or by unfolding through
+  `and`, `or`, `not`, and `implies` to realized senses), and checks that every used assumption
+  appears in the allowlist before making any oracle calls.
 
 ```brief
 (certify (is_a EnterpriseCustomer Customer)
@@ -357,9 +357,10 @@ decomposing the proof into smaller lemmas:
 
 ### Grounding Derived Artifacts (`ground`)
 
-`ground` connects a defined sense to a materialized data artifact (such as a CSV view or JSON
-summary) by certifying a collector/provenance proof once, so downstream claims like
-`(high_value_customer $customer)` can be checked directly against the artifact:
+`ground` connects a sense (either `define`d or a leaf `sense`) to a materialized data artifact
+(such as a CSV view or JSON summary) by certifying a collector/provenance proof once, so
+downstream claims like `(high_value_customer $customer)` can be checked directly against the
+artifact:
 
 - **Positive soundness (`implies`):**
   `(ground (implies (witness $run/out.csv) (high_value_customer c)) <proof>)` proves
@@ -374,8 +375,10 @@ summary) by certifying a collector/provenance proof once, so downstream claims l
   directions, unlocking full 3-valued evaluation (`True`, `False`, or `Unknown`) at use sites.
 
 If a sense is already certified via `certify`, `ground` checks only data provenance and
-transitively bundles the upstream `certify` chain; otherwise it synthesizes obligations
-directly from `define`. Any failing certificate fails closed to `Unknown`.
+transitively bundles the upstream `certify` chain; if it has an uncertified `define`, `ground`
+synthesizes obligations directly from `define`; if it is a leaf `sense` without a `define`,
+`ground` checks provenance directly against the sense reading. Any failing certificate fails
+closed to `Unknown`.
 
 ```brief
 (assume ("out.csv was exported from impl/views.sql on {date}" $run_date))
@@ -400,8 +403,9 @@ directly from `define`. Any failing certificate fails closed to `Unknown`.
   `--params`; unused explicit bindings are rejected).
 - `--params <file.json>` — loads bindings from a JSON object (tolerating extra collector-only
   keys so collectors and `autoground check` can share one `params.json`).
-- `--against <ontology>` and `--assumptions <file>` — audits a certificate brief for 100%
-  `requirement` and `define` coverage and assumption allowlisting before calling the oracle.
+- `--against <ontology>` and `--assumptions <file>` — audits a certificate brief so every
+  `requirement` is certified, every `define` is realized, and every used assumption is
+  allowlisted before calling the oracle.
 - `--json` — emits structured JSON (`verdict`, `claims` — including `oracle` verdict/probabilities
   and `expanded` text when terms are substituted — `assumptions`, `usage`, `duration_ms`,
   `trace`) to stdout.

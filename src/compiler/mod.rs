@@ -621,7 +621,6 @@ pub(crate) fn compile_module_with_bindings(
     let local_grounds = collect_grounds(
         &program.forms,
         &sense_by_name,
-        &defs.rules,
         &current_ns,
         &mut defs.grounds,
         &mut ctx,
@@ -1459,7 +1458,6 @@ fn extract_certify_params(
 fn collect_grounds(
     forms: &[Form],
     senses: &HashMap<String, (SenseKey, Sense)>,
-    defines: &HashMap<SenseKey, ResolvedDefine>,
     scope_prefix: &str,
     grounds: &mut HashMap<SenseKey, GroundRule>,
     ctx: &mut Ctx<'_>,
@@ -1471,14 +1469,6 @@ fn collect_grounds(
             continue;
         };
         let (key, sense) = resolve_sense_with_key(&ground.sense, senses, ctx.imports)?;
-        if !defines.contains_key(&key) {
-            return Err(CompileError {
-                message: format!(
-                    "`{}` cannot be grounded without a `define`",
-                    ground.sense.display()
-                ),
-            });
-        }
         if ground.params.len() != sense.holes.len() {
             return Err(arity_error(
                 &format!("`{}`", ground.sense.display()),
@@ -1836,12 +1826,7 @@ fn resolve_ground(
     ctx: &mut Ctx<'_>,
 ) -> Result<Proposition, CompileError> {
     let (key, sense) = resolve_sense_with_key(&ground.sense, senses, ctx.imports)?;
-    let def = defs.rules.get(&key).ok_or_else(|| CompileError {
-        message: format!(
-            "`{}` cannot be grounded without a `define`",
-            ground.sense.display()
-        ),
-    })?;
+    let def = defs.rules.get(&key);
     let witness = witness_paths(&ground.witness)?;
     let cert_id = if scope_prefix.is_empty() {
         format!("ground:{}", key.display())
@@ -1858,53 +1843,62 @@ fn resolve_ground(
         GroundMode::Iff => format!("ground ({head_str}) iff {witness_display}"),
     };
     let has_certify = defs.certifies.contains_key(&key);
-    let (targets, requires, imported) = if has_certify {
-        let (requires, imported) = collect_cert_prereqs(std::slice::from_ref(&key), defs, ctx);
-        let mut targets = Vec::new();
-        if matches!(ground.mode, GroundMode::Positive | GroundMode::Iff) {
-            targets.push(synthesize_provenance_target(
-                &ground.params,
-                &head,
-                &witness_display,
-            ));
+    let (targets, requires, imported) = match (has_certify, def) {
+        (false, Some(def)) => {
+            let mut deps = Vec::new();
+            collect_define_deps(&def.body, &mut deps);
+            let (requires, imported) = collect_cert_prereqs(&deps, defs, ctx);
+            let mut targets = Vec::new();
+            if matches!(ground.mode, GroundMode::Positive | GroundMode::Iff) {
+                targets.extend(synthesize_targets(
+                    &ground.params,
+                    &head,
+                    &witness_display,
+                    &def.body,
+                )?);
+            }
+            if matches!(ground.mode, GroundMode::Negative | GroundMode::Iff) {
+                targets.push(synthesize_neg_target(
+                    &ground.params,
+                    &head,
+                    &witness_display,
+                    &def.body,
+                )?);
+            }
+            (targets, requires, imported)
         }
-        if matches!(ground.mode, GroundMode::Negative | GroundMode::Iff) {
-            targets.push(synthesize_neg_provenance_target(
-                &ground.params,
-                &head,
-                &witness_display,
-            ));
+        _ => {
+            let (requires, imported) = if has_certify {
+                collect_cert_prereqs(std::slice::from_ref(&key), defs, ctx)
+            } else {
+                (Vec::new(), Vec::new())
+            };
+            let mut targets = Vec::new();
+            if matches!(ground.mode, GroundMode::Positive | GroundMode::Iff) {
+                targets.push(synthesize_provenance_target(
+                    &ground.params,
+                    &head,
+                    &witness_display,
+                ));
+            }
+            if matches!(ground.mode, GroundMode::Negative | GroundMode::Iff) {
+                targets.push(synthesize_neg_provenance_target(
+                    &ground.params,
+                    &head,
+                    &witness_display,
+                ));
+            }
+            (targets, requires, imported)
         }
-        (targets, requires, imported)
-    } else {
-        let mut deps = Vec::new();
-        collect_define_deps(&def.body, &mut deps);
-        let (requires, imported) = collect_cert_prereqs(&deps, defs, ctx);
-        let mut targets = Vec::new();
-        if matches!(ground.mode, GroundMode::Positive | GroundMode::Iff) {
-            targets.extend(synthesize_targets(
-                &ground.params,
-                &head,
-                &witness_display,
-                &def.body,
-            )?);
-        }
-        if matches!(ground.mode, GroundMode::Negative | GroundMode::Iff) {
-            targets.push(synthesize_neg_target(
-                &ground.params,
-                &head,
-                &witness_display,
-                &def.body,
-            )?);
-        }
-        (targets, requires, imported)
     };
     let support = match &ground.support {
         Formula::Witness { paths } => {
             let paths = witness_paths(paths)?;
             let paths = if !has_certify {
-                match &def.body {
-                    DefinedBody::Spec { paths: spec, .. } => merge_witness_paths(spec, &paths),
+                match def.map(|d| &d.body) {
+                    Some(DefinedBody::Spec { paths: spec, .. }) => {
+                        merge_witness_paths(spec, &paths)
+                    }
                     _ => paths,
                 }
             } else {
@@ -2296,7 +2290,6 @@ fn resolve_detail(
     collect_grounds(
         body,
         &senses,
-        &defs.rules,
         &detail_owner,
         &mut defs.grounds,
         ctx,
@@ -3964,22 +3957,35 @@ mod tests {
             "For all customer and account, if owners.csv supports that customer owns account, then customer is the billing owner of account."
         );
 
-        let no_define = compile(
-            &parse(
-                r#"
+        let leaf = compiled(
+            r#"
+(name Acme)
 (sense hv "{c} is high value")
-(ground (implies (witness "out.csv") (hv c)) (witness "run.py"))
+(ground (iff (witness "out.csv") (hv c)) (witness "run.py"))
+(and (hv Acme))
 "#,
-            )
-            .unwrap(),
-        )
-        .unwrap_err();
-        assert!(
-            no_define
-                .message
-                .contains("cannot be grounded without a `define`"),
-            "{no_define}"
         );
+        let Proposition::Cert { targets, .. } = &leaf.claims[0] else {
+            panic!("expected Cert");
+        };
+        assert_eq!(
+            targets.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(),
+            vec![
+                "For all c, if out.csv supports that c is high value, then c is high value.",
+                "For all c, if out.csv contradicts that c is high value, then it is not the case that c is high value.",
+            ]
+        );
+        assert!(matches!(
+            &leaf.claims[1],
+            Proposition::And(items) if matches!(
+                items.as_slice(),
+                [Proposition::Grounded {
+                    sentence,
+                    mode: GroundMode::Iff,
+                    ..
+                }] if sentence.text == "Acme is high value"
+            )
+        ));
     }
 
     #[test]
