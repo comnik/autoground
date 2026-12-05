@@ -14,7 +14,7 @@ use autoground::report::json as report_json;
 use autoground::report::summary::{print_assumptions, print_file_line, print_run_summary};
 use autoground::{
     brief_source, compare_against_with_bindings, compile_with_bindings, display_path, parse,
-    scan_briefs, scan_namespaces, Proposition,
+    scan_briefs, scan_required_namespaces, Proposition,
 };
 use clap::{Parser, Subcommand};
 use serde_json::json;
@@ -215,27 +215,6 @@ fn check_cmd(
             }
             None => None,
         };
-        let mut files: Vec<_> = scan_namespaces(&scan_root)?
-            .into_iter()
-            .map(|mut f| {
-                f.path = display_path(&common_root, &scan_root.join(&f.path));
-                f
-            })
-            .collect();
-        if onto_root != scan_root {
-            let mut seen: HashSet<String> = files
-                .iter()
-                .filter_map(|f| f.program.namespace.as_ref().map(|ns| ns.name.clone()))
-                .collect();
-            for mut extra in scan_namespaces(&onto_root)? {
-                if let Some(ns) = &extra.program.namespace {
-                    if seen.insert(ns.name.clone()) {
-                        extra.path = display_path(&common_root, &onto_root.join(&extra.path));
-                        files.push(extra);
-                    }
-                }
-            }
-        }
         let cert_entry = Path::new(input);
         let cert_path = cert_entry
             .is_file()
@@ -244,6 +223,23 @@ fn check_cmd(
         let accepted_ref = accepted
             .as_ref()
             .map(|(prog, path)| (prog, path.as_deref()));
+        let mut roots: Vec<&Path> = vec![&scan_root];
+        if onto_root != scan_root {
+            roots.push(&onto_root);
+        }
+        let mut seeds: Vec<(&autoground::Program, Option<&str>)> = vec![
+            (&cert_program, cert_path.as_deref()),
+            (&onto_program, Some(onto_display.as_str())),
+        ];
+        if let Some((prog, path)) = accepted_ref {
+            seeds.push((prog, path));
+        }
+        let skip_ns: Vec<&str> = onto_program
+            .namespace
+            .as_ref()
+            .map(|ns| vec![ns.name.as_str()])
+            .unwrap_or_default();
+        let files = scan_required_namespaces(&roots, &common_root, &seeds, &skip_ns)?;
         let compared = compare_against_with_bindings(
             &cert_program,
             cert_path.as_deref(),
@@ -820,9 +816,14 @@ fn compile_linked_with_bindings(
         .as_ref()
         .is_some_and(|ns| !ns.requires.is_empty())
     {
-        let files = scan_namespaces(base)?;
         let entry = Path::new(input);
         let entry_path = entry.is_file().then(|| display_path(base, entry));
+        let files = scan_required_namespaces(
+            &[base],
+            base,
+            &[(program, entry_path.as_deref())],
+            &[],
+        )?;
         Ok(link_parts_with_bindings(
             program,
             entry_path.as_deref(),

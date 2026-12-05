@@ -83,8 +83,7 @@ pub(crate) fn link_module_with_bindings(
     files: &[Loaded],
     bindings: Option<&HashMap<String, String>>,
 ) -> Result<(CompiledModule, Imports), CompileError> {
-    let index = build_index(entry, entry_path, files)?;
-    let order = dependency_order(entry, &index)?;
+    let (index, order) = resolve_dependencies(entry, entry_path, files)?;
     let mut modules: HashMap<String, CompiledModule> = HashMap::new();
     for ns in &order {
         let item = &index[ns];
@@ -100,70 +99,87 @@ pub(crate) fn link_module_with_bindings(
     Ok((module, imports))
 }
 
-pub(crate) fn build_index<'a>(
+pub(crate) fn resolve_dependencies<'a>(
     entry: &'a Program,
     entry_path: Option<&'a str>,
     files: &'a [Loaded],
-) -> Result<HashMap<String, Item<'a>>, CompileError> {
-    let mut index = HashMap::new();
+) -> Result<(HashMap<String, Item<'a>>, Vec<String>), CompileError> {
+    let mut candidates: HashMap<&str, Vec<Item<'a>>> = HashMap::new();
     for file in files {
         if entry_path == Some(file.path.as_str()) {
             continue;
         }
-        if file.program.namespace.is_some() {
-            insert(&mut index, &file.path, &file.program)?;
+        if let Some(ns) = &file.program.namespace {
+            candidates.entry(ns.name.as_str()).or_default().push(Item {
+                path: &file.path,
+                program: &file.program,
+            });
         }
     }
-    if entry.namespace.is_some() {
-        insert(&mut index, entry_path.unwrap_or("<input>"), entry)?;
-    }
-    Ok(index)
-}
-
-fn insert<'a>(
-    index: &mut HashMap<String, Item<'a>>,
-    path: &'a str,
-    program: &'a Program,
-) -> Result<(), CompileError> {
-    let name = &program.namespace.as_ref().unwrap().name;
-    if let Some(prev) = index.get(name.as_str()) {
-        let (first, second) = if prev.path <= path {
-            (prev.path, path)
-        } else {
-            (path, prev.path)
-        };
-        return Err(CompileError {
-            message: format!("namespace `{name}` is declared in `{first}` and `{second}`"),
+    if let Some(ns) = &entry.namespace {
+        candidates.entry(ns.name.as_str()).or_default().push(Item {
+            path: entry_path.unwrap_or("<input>"),
+            program: entry,
         });
     }
-    index.insert(name.clone(), Item { path, program });
-    Ok(())
-}
 
-pub(crate) fn dependency_order(
-    entry: &Program,
-    index: &HashMap<String, Item<'_>>,
-) -> Result<Vec<String>, CompileError> {
-    let Some(ns) = &entry.namespace else {
-        return Ok(Vec::new());
+    let Some(entry_ns) = &entry.namespace else {
+        return Ok((HashMap::new(), Vec::new()));
     };
+
+    let mut index = HashMap::new();
     let mut seen = HashSet::new();
     let mut order = Vec::new();
-    visit(&ns.name, &ns.name, index, &mut seen, &mut order)?;
-    Ok(order)
+    visit(
+        &entry_ns.name,
+        &entry_ns.name,
+        &candidates,
+        &mut index,
+        &mut seen,
+        &mut order,
+    )?;
+    Ok((index, order))
 }
 
-fn visit(
+fn lookup<'a>(
+    ns: &str,
+    candidates: &HashMap<&str, Vec<Item<'a>>>,
+) -> Result<Item<'a>, CompileError> {
+    let Some(items) = candidates.get(ns) else {
+        return Err(CompileError {
+            message: format!("namespace `{ns}` is not declared"),
+        });
+    };
+    if items.len() > 1 {
+        let mut paths: Vec<&str> = items.iter().map(|item| item.path).collect();
+        paths.sort();
+        return Err(CompileError {
+            message: format!(
+                "namespace `{ns}` is declared in `{}` and `{}`",
+                paths[0], paths[1]
+            ),
+        });
+    }
+    Ok(Item {
+        path: items[0].path,
+        program: items[0].program,
+    })
+}
+
+fn visit<'a>(
     ns: &str,
     entry_ns: &str,
-    index: &HashMap<String, Item<'_>>,
+    candidates: &HashMap<&str, Vec<Item<'a>>>,
+    index: &mut HashMap<String, Item<'a>>,
     seen: &mut HashSet<String>,
     order: &mut Vec<String>,
 ) -> Result<(), CompileError> {
     if !seen.insert(ns.to_string()) {
         return Ok(());
     }
-    let program = index[ns].program;
+    let item = lookup(ns, candidates)?;
+    let program = item.program;
+    index.insert(ns.to_string(), item);
     let requires = &program.namespace.as_ref().unwrap().requires;
     let mut local = HashSet::new();
     for require in requires {
@@ -177,12 +193,7 @@ fn visit(
                 message: format!("`{}` is required twice", require.namespace),
             });
         }
-        if !index.contains_key(&require.namespace) {
-            return Err(CompileError {
-                message: format!("namespace `{}` is not declared", require.namespace),
-            });
-        }
-        visit(&require.namespace, entry_ns, index, seen, order)?;
+        visit(&require.namespace, entry_ns, candidates, index, seen, order)?;
     }
     if ns != entry_ns {
         order.push(ns.to_string());

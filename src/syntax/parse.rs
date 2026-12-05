@@ -334,80 +334,20 @@ pub fn parse(src: &str) -> Result<Program, ParseError> {
     })
 }
 
-/// Whether a top-level form is `(ns ...)`, including one that fails to parse.
-///
-/// A scanned file with no namespace is not part of the index. A file that
-/// tries to declare one and does not parse is an error instead.
-pub fn mentions_namespace(src: &str) -> bool {
-    match tokenize(src) {
-        Ok(tokens) => top_level_ns(&tokens),
-        Err(_) => raw_mentions_ns(src),
+/// Namespace declared by a leading `(ns <name> ...)`, without parsing the rest of the file.
+pub fn declared_namespace(src: &str) -> Option<String> {
+    let mut lexer = Lexer::new(src);
+    if !matches!(lexer.next_token().ok()??.kind, TokenKind::LParen) {
+        return None;
     }
-}
-
-fn top_level_ns(tokens: &[Token]) -> bool {
-    let mut depth = 0i32;
-    let mut expect_head = false;
-    for token in tokens {
-        match &token.kind {
-            TokenKind::LParen => {
-                if depth == 0 {
-                    expect_head = true;
-                }
-                depth += 1;
-            }
-            TokenKind::RParen => {
-                depth -= 1;
-                expect_head = false;
-            }
-            TokenKind::Symbol(name) if expect_head && name == "ns" => return true,
-            _ => expect_head = false,
-        }
+    if !matches!(lexer.next_token().ok()??.kind, TokenKind::Symbol(ref s) if s == "ns") {
+        return None;
     }
-    false
-}
-
-fn raw_mentions_ns(src: &str) -> bool {
-    let bytes = src.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b';' if bytes.get(i + 1) == Some(&b';') => {
-                i += 2;
-                while i < bytes.len() && bytes[i] != b'\n' {
-                    i += 1;
-                }
-            }
-            b'"' => {
-                i += 1;
-                while i < bytes.len() {
-                    match bytes[i] {
-                        b'\\' => i += 2,
-                        b'"' => {
-                            i += 1;
-                            break;
-                        }
-                        _ => i += 1,
-                    }
-                }
-            }
-            b'(' => {
-                i += 1;
-                while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b'\n' | b'\r' | b',') {
-                    i += 1;
-                }
-                if bytes[i..].starts_with(b"ns")
-                    && bytes
-                        .get(i + 2)
-                        .is_none_or(|c| !c.is_ascii_alphanumeric() && *c != b'_' && *c != b'-')
-                {
-                    return true;
-                }
-            }
-            _ => i += 1,
-        }
-    }
-    false
+    let TokenKind::Symbol(name) = lexer.next_token().ok()??.kind else {
+        return None;
+    };
+    validate_namespace(&name).ok()?;
+    Some(name)
 }
 
 fn is_ns(s: &Sexp) -> bool {

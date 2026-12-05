@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::syntax::{Program, Proposition};
 
-use super::link::{build_index, dependency_order, environment, link, link_module_with_bindings};
+use super::link::{environment, link, link_module_with_bindings, resolve_dependencies};
 use super::scan::Loaded;
 use super::{compile_module, CompileError, Compiled, CompiledModule, SenseKey};
 
@@ -185,8 +185,7 @@ fn collect_ontology_obligations(
     ontology_path: &str,
     files: &[Loaded],
 ) -> Result<(Vec<SenseKey>, Vec<String>), CompileError> {
-    let index = build_index(ontology, Some(ontology_path), files)?;
-    let order = dependency_order(ontology, &index)?;
+    let (index, order) = resolve_dependencies(ontology, Some(ontology_path), files)?;
     let mut modules: HashMap<String, CompiledModule> = HashMap::new();
     let mut rules = Vec::new();
     let mut facts = Vec::new();

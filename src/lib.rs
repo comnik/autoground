@@ -11,8 +11,8 @@ pub mod value;
 
 pub use compiler::{
     compare_against, compare_against_with_bindings, compile, compile_with_bindings, display_path,
-    link, link_with_bindings, scan_briefs, scan_namespaces, AgainstReport, BriefFile, CompileError,
-    Compiled, LoadError, Loaded,
+    link, link_with_bindings, scan_briefs, scan_namespaces, scan_required_namespaces,
+    AgainstReport, BriefFile, CompileError, Compiled, LoadError, Loaded,
 };
 pub use log::Log;
 pub use syntax::{

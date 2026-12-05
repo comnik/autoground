@@ -1,9 +1,10 @@
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::WalkBuilder;
 
-use crate::syntax::{brief_source, extract_briefs, mentions_namespace, parse, Program};
+use crate::syntax::{brief_source, declared_namespace, extract_briefs, parse, Program};
 
 /// A model file that declares a namespace. `path` is relative to the repo
 /// when the file lives inside it.
@@ -40,18 +41,21 @@ fn canonicalize(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// Read `.brief` files and Markdown `brief` fences under `root`.
-///
-/// Gitignored paths and `.git` are skipped. A file with no `ns` is left out.
-/// A file that declares `ns` and does not parse is an error. The directory
-/// layout is not the namespace.
-pub fn scan_namespaces(root: &Path) -> Result<Vec<Loaded>, LoadError> {
-    let (root, walker) = walk(root)?;
-    let mut files = Vec::new();
+struct Candidate {
+    path: String,
+    src: String,
+}
+
+fn scan_candidates(
+    root: &Path,
+    display_root: &Path,
+) -> Result<HashMap<String, Vec<Candidate>>, LoadError> {
+    let (_root, walker) = walk(root)?;
+    let mut by_ns: HashMap<String, Vec<Candidate>> = HashMap::new();
     for entry in walker {
-        let entry = entry.map_err(|err| LoadError {
-            message: err.to_string(),
-        })?;
+        let Ok(entry) = entry else {
+            continue;
+        };
         let Some(file_type) = entry.file_type() else {
             continue;
         };
@@ -64,42 +68,118 @@ pub fn scan_namespaces(root: &Path) -> Result<Vec<Loaded>, LoadError> {
         if !is_md && !is_brief {
             continue;
         }
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(err) => {
-                return Err(LoadError {
-                    message: format!("{}: {err}", display_path(&root, path)),
-                })
-            }
+        let Ok(text) = std::fs::read_to_string(path) else {
+            continue;
         };
-        let owned;
         let src = if is_md {
             match brief_source(&text) {
-                Ok(src) => {
-                    owned = src;
-                    owned.as_str()
-                }
+                Ok(src) => src,
                 Err(_) => continue,
             }
         } else {
-            text.as_str()
+            text
         };
-        let display = display_path(&root, path);
-        match parse(src) {
-            Ok(program) if program.namespace.is_some() => files.push(Loaded {
-                path: display,
-                program,
-            }),
-            Ok(_) => {}
-            Err(err) if mentions_namespace(src) => {
-                return Err(LoadError {
-                    message: format!("{display}: {err}"),
-                })
+        let Some(ns) = declared_namespace(&src) else {
+            continue;
+        };
+        let display = display_path(display_root, path);
+        by_ns
+            .entry(ns)
+            .or_default()
+            .push(Candidate { path: display, src });
+    }
+    Ok(by_ns)
+}
+
+/// Read `.brief` files and Markdown `brief` fences under `root`.
+///
+/// Gitignored paths and `.git` are skipped. Files without a namespace or that
+/// fail to read or parse are skipped. The directory layout is not the namespace.
+pub fn scan_namespaces(root: &Path) -> Result<Vec<Loaded>, LoadError> {
+    let by_ns = scan_candidates(root, root)?;
+    let mut files = Vec::new();
+    for candidates in by_ns.into_values() {
+        for candidate in candidates {
+            if let Ok(program) = parse(&candidate.src) {
+                if program.namespace.is_some() {
+                    files.push(Loaded {
+                        path: candidate.path,
+                        program,
+                    });
+                }
             }
-            Err(_) => {}
         }
     }
     Ok(files)
+}
+
+/// Demand-driven namespace scan: parse only files declaring a namespace
+/// transitively required by `seeds`, skipping `skip_namespaces` and any file
+/// matching a seed's path. Unrelated briefs are ignored even if malformed.
+pub fn scan_required_namespaces(
+    roots: &[&Path],
+    display_root: &Path,
+    seeds: &[(&Program, Option<&str>)],
+    skip_namespaces: &[&str],
+) -> Result<Vec<Loaded>, LoadError> {
+    let skip_ns: HashSet<&str> = skip_namespaces.iter().copied().collect();
+    let skip_paths: HashSet<&str> = seeds.iter().filter_map(|(_, path)| *path).collect();
+    let mut queue = VecDeque::new();
+    let mut queued = HashSet::new();
+    for (program, _) in seeds {
+        if let Some(ns) = &program.namespace {
+            for req in &ns.requires {
+                if !skip_ns.contains(req.namespace.as_str())
+                    && queued.insert(req.namespace.clone())
+                {
+                    queue.push_back(req.namespace.clone());
+                }
+            }
+        }
+    }
+    if queue.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut by_ns: HashMap<String, Vec<Candidate>> = HashMap::new();
+    for root in roots {
+        let found = scan_candidates(root, display_root)?;
+        for (ns, candidates) in found {
+            if by_ns.contains_key(&ns) {
+                continue;
+            }
+            by_ns.insert(ns, candidates);
+        }
+    }
+
+    let mut loaded = Vec::new();
+    while let Some(ns) = queue.pop_front() {
+        let Some(candidates) = by_ns.get(&ns) else {
+            continue;
+        };
+        for candidate in candidates {
+            if skip_paths.contains(candidate.path.as_str()) {
+                continue;
+            }
+            let program = parse(&candidate.src).map_err(|err| LoadError {
+                message: format!("{}: {err}", candidate.path),
+            })?;
+            if let Some(decl) = &program.namespace {
+                for req in &decl.requires {
+                    if !skip_ns.contains(req.namespace.as_str())
+                        && queued.insert(req.namespace.clone())
+                    {
+                        queue.push_back(req.namespace.clone());
+                    }
+                }
+            }
+            loaded.push(Loaded {
+                path: candidate.path.clone(),
+                program,
+            });
+        }
+    }
+    Ok(loaded)
 }
 
 /// A `.brief` file, or a Markdown file that contains a `brief` fence.
@@ -312,6 +392,59 @@ mod tests {
                 && err.message.contains("com.acme.product"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn demand_driven_scan_ignores_unrelated_broken_and_duplicate_briefs() {
+        let root = scratch("demand");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("product.brief"),
+            "(ns com.acme.product)\n(name Frontend)\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("client.brief"),
+            "(ns com.acme.client (:require [com.acme.product :refer [Frontend]]))\n(assume \"Frontend exists\")\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("broken_unrelated.brief"),
+            "(ns com.acme.broken)\n(claim\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("dup1.brief"), "(ns com.acme.dup)\n").unwrap();
+        std::fs::write(root.join("dup2.brief"), "(ns com.acme.dup)\n").unwrap();
+
+        let client = parse(&std::fs::read_to_string(root.join("client.brief")).unwrap()).unwrap();
+        let files = scan_required_namespaces(
+            &[root.as_path()],
+            &root,
+            &[(&client, Some("client.brief"))],
+            &[],
+        )
+        .unwrap();
+        let paths: Vec<_> = files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, vec!["product.brief"]);
+        link(&client, Some("client.brief"), &files).unwrap();
+
+        // Requiring a broken namespace still surfaces its parse error.
+        let needs_broken =
+            parse("(ns com.acme.bad (:require [com.acme.broken]))\n(assume \"ok\")\n").unwrap();
+        let err = scan_required_namespaces(
+            &[root.as_path()],
+            &root,
+            &[(&needs_broken, None)],
+            &[],
+        )
+        .unwrap_err();
+        assert!(err.message.contains("broken_unrelated.brief"), "{err}");
+
+        // Unrelated duplicate namespaces in already-loaded files are ignored by link too.
+        let all = scan_namespaces(&root).unwrap();
+        link(&client, Some("client.brief"), &all).unwrap();
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

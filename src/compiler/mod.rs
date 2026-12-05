@@ -12,7 +12,10 @@ mod scan;
 
 pub use compare::{compare_against, compare_against_with_bindings, AgainstReport};
 pub use link::{link, link_parts, link_parts_with_bindings, link_with_bindings};
-pub use scan::{display_path, scan_briefs, scan_namespaces, BriefFile, LoadError, Loaded};
+pub use scan::{
+    display_path, scan_briefs, scan_namespaces, scan_required_namespaces, BriefFile, LoadError,
+    Loaded,
+};
 
 /// Canonical identity of a sense across namespaces.
 /// `owner` is the declaring namespace name, or `""` for an unnamespaced file.
