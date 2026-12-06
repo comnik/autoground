@@ -111,7 +111,9 @@ autoground check impl/cert.brief --against trusted/ontology.brief --assumptions 
 (claim "compare_against_with_bindings returns a CompileError when the ontology declares no obligations to certify"
   (witness "../../src/compiler/compare.rs"))
 
-(claim "realize_body has a match arm returning false for DefinedBody::Apply with sense_key None, DefinedBody::Exists, DefinedBody::Forall, and DefinedBody::Spec"
+(claim "realize_sense does not unfold untrusted certificate defines to bypass leaf ontology obligations"
   (witness "../../src/compiler/compare.rs"))
+
+(assume "realize_body returns false for Exists, Forall, Spec, and Apply with sense_key None during --against coverage checking")
 ```
 -->

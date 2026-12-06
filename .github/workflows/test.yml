@@ -19,4 +19,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Run cargo tests
-        run: cargo test --workspace --locked
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+        run: |
+          if [ -n "$TYPESAFE_API_KEY" ]; then
+            cargo test --workspace --locked
+          else
+            cargo test --workspace --locked -- \
+              --skip check_discharges_a_quoted_witness \
+              --skip check_out_writes_the_session_there \
+              --skip check_directory_checks_every_brief
+          fi

@@ -73,7 +73,7 @@ Key options:
 (claim "scan_briefs skips gitignored paths, .git, and Markdown files without brief fences"
   (witness "../../src/compiler/scan.rs"))
 
-(claim "print_report checks stdout().is_terminal() to choose between write_brief and write_report"
+(claim "print_report calls autoground::report::run::write_brief when stdout is a terminal"
   (witness "../../src/main.rs"))
 ```
 -->

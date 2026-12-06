@@ -85,7 +85,7 @@ Both commands print the path to the generated directory under `/tmp/autoground/p
 
 <!--
 ```brief
-(claim "parse returns the error transcript has no user prompts when prompts is empty"
+(claim "parse returns an error if a transcript has no user prompts"
   (witness "../../src/prepare/transcript.rs"))
 
 (claim "run_git returns an error when git diff exits with 1 and empty stdout"
