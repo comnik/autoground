@@ -1,0 +1,116 @@
+name: Briefs
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "briefs/**"
+      - "README.md"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/briefs.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "briefs/**"
+      - "README.md"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/briefs.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: briefs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build autoground
+        run: cargo build --locked --bin autoground
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoground-bin
+          path: target/debug/autoground
+          retention-days: 1
+
+  readme:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: autoground-bin
+          path: target/debug
+
+      - name: Check README.md
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+        run: |
+          chmod +x target/debug/autoground
+          ./target/debug/autoground check README.md --out target/autoground-trace/readme
+
+      - name: Upload trace on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoground-trace-readme
+          path: target/autoground-trace/readme
+
+  architecture:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: autoground-bin
+          path: target/debug
+
+      - name: Check architecture brief
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+        run: |
+          chmod +x target/debug/autoground
+          ./target/debug/autoground check briefs/architecture/architecture.brief --out target/autoground-trace/architecture
+
+      - name: Upload trace on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoground-trace-architecture
+          path: target/autoground-trace/architecture
+
+  feature-map:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: autoground-bin
+          path: target/debug
+
+      - name: Check feature map
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+        run: |
+          chmod +x target/debug/autoground
+          ./target/debug/autoground check briefs/features --budget 10 --out target/autoground-trace/feature-map
+
+      - name: Upload trace on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoground-trace-feature-map
+          path: target/autoground-trace/feature-map
