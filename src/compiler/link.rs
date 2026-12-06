@@ -1448,7 +1448,7 @@ mod tests {
         };
         assert_eq!(
             ground_targets[0].text,
-            "For all t and c, if erased.csv supports that t is erased by c, then t is erased by c."
+            "If erased.csv shows that t is erased by c, then t is erased by c."
         );
         assert_eq!(
             ground_reqs,

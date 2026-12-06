@@ -310,6 +310,10 @@ fn resolve_suites(given: &[PathBuf], repo_root: &Path) -> Result<Vec<PathBuf>, S
     if regressions.is_file() {
         defaults.push(regressions);
     }
+    let ground = repo_root.join("qa/suites/ground.toml");
+    if ground.is_file() {
+        defaults.push(ground);
+    }
     if defaults.is_empty() {
         return Err("no default suites found under qa/suites/".into());
     }

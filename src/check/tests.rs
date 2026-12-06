@@ -1038,7 +1038,7 @@ fn ground_checks_imported_certificate_once_and_enforces_soundness() {
         .filter(|req| {
             req.instructions["proposition"]
                 .as_str()
-                .is_some_and(|p| p.starts_with("For all c,"))
+                .is_some_and(|p| p.starts_with("If out.csv shows"))
         })
         .count();
     assert_eq!(cert_questions, 2);
@@ -1047,7 +1047,7 @@ fn ground_checks_imported_certificate_once_and_enforces_soundness() {
     // When the certificate fails, even an entailed witness stays Unknown.
     let mut failing_cert = Rec::new(|req| {
         let prop = req.instructions["proposition"].as_str().unwrap_or("");
-        if prop.starts_with("For all c,") {
+        if prop.starts_with("If out.csv shows") {
             choice("neutral", 0.95)
         } else {
             choice("entailed", 0.95)

@@ -1875,18 +1875,10 @@ fn resolve_ground(
             };
             let mut targets = Vec::new();
             if matches!(ground.mode, GroundMode::Positive | GroundMode::Iff) {
-                targets.push(synthesize_provenance_target(
-                    &ground.params,
-                    &head,
-                    &witness_display,
-                ));
+                targets.push(synthesize_provenance_target(&head, &witness_display));
             }
             if matches!(ground.mode, GroundMode::Negative | GroundMode::Iff) {
-                targets.push(synthesize_neg_provenance_target(
-                    &ground.params,
-                    &head,
-                    &witness_display,
-                ));
+                targets.push(synthesize_neg_provenance_target(&head, &witness_display));
             }
             (targets, requires, imported)
         }
@@ -1970,39 +1962,21 @@ fn synthesize_certify_target(
     })
 }
 
-fn synthesize_provenance_target(params: &[String], head: &str, witness: &str) -> Sentence {
-    let prefix = format_quantifier_prefix(params, head, witness);
+fn synthesize_provenance_target(head: &str, witness: &str) -> Sentence {
     let head = head.trim_end_matches('.');
-    let text = format!("{prefix}{head}.");
+    let text = format!("If {witness} shows that {head}, then {head}.");
     Sentence {
         grounded: text.clone(),
         text,
     }
 }
 
-fn synthesize_neg_provenance_target(params: &[String], head: &str, witness: &str) -> Sentence {
-    let prefix = format_neg_quantifier_prefix(params, head, witness);
+fn synthesize_neg_provenance_target(head: &str, witness: &str) -> Sentence {
     let head = head.trim_end_matches('.');
-    let text = format!("{prefix}it is not the case that {head}.");
+    let text = format!("If {head}, then {witness} shows it.");
     Sentence {
         grounded: text.clone(),
         text,
-    }
-}
-
-fn format_neg_quantifier_prefix(params: &[String], head: &str, witness: &str) -> String {
-    let head = head.trim_end_matches('.');
-    match params {
-        [] => format!("If {witness} contradicts that {head}, then "),
-        [only] => format!("For all {only}, if {witness} contradicts that {head}, then "),
-        [a, b] => format!("For all {a} and {b}, if {witness} contradicts that {head}, then "),
-        many => {
-            let (last, init) = many.split_last().expect("non-empty");
-            format!(
-                "For all {}, and {last}, if {witness} contradicts that {head}, then ",
-                init.join(", ")
-            )
-        }
     }
 }
 
@@ -2012,7 +1986,7 @@ fn synthesize_neg_target(
     witness: &str,
     body: &DefinedBody,
 ) -> Result<Sentence, CompileError> {
-    let prefix = format_neg_quantifier_prefix(params, head, witness);
+    let head = head.trim_end_matches('.');
     if let DefinedBody::Spec { labels, .. } = body {
         let spec_list = format_witness_list(labels);
         let rhs = match params {
@@ -2023,7 +1997,7 @@ fn synthesize_neg_target(
                 format_witness_list(many)
             ),
         };
-        let text = format!("{prefix}it is not the case that {rhs}.");
+        let text = format!("If {rhs}, then {witness} shows that {head}.");
         return Ok(Sentence {
             grounded: text.clone(),
             text,
@@ -2036,13 +2010,14 @@ fn synthesize_neg_target(
             grounded: p.clone(),
         })
         .collect();
-    let shown = render_defined_body(body, &param_spellings, false, true)?;
-    let grounded = render_defined_body(body, &param_spellings, true, true)?;
+    let nested = matches!(body, DefinedBody::Implies { .. });
+    let shown = render_defined_body(body, &param_spellings, false, nested)?;
+    let grounded = render_defined_body(body, &param_spellings, true, nested)?;
     let shown = shown.trim_end_matches('.');
     let grounded = grounded.trim_end_matches('.');
     Ok(Sentence {
-        text: format!("{prefix}it is not the case that {shown}."),
-        grounded: format!("{prefix}it is not the case that {grounded}."),
+        text: format!("If {shown}, then {witness} shows that {head}."),
+        grounded: format!("If {grounded}, then {witness} shows that {head}."),
     })
 }
 
@@ -2074,29 +2049,14 @@ fn format_witness_list(paths: &[String]) -> String {
     }
 }
 
-fn format_quantifier_prefix(params: &[String], head: &str, witness: &str) -> String {
-    let head = head.trim_end_matches('.');
-    match params {
-        [] => format!("If {witness} supports that {head}, then "),
-        [only] => format!("For all {only}, if {witness} supports that {head}, then "),
-        [a, b] => format!("For all {a} and {b}, if {witness} supports that {head}, then "),
-        many => {
-            let (last, init) = many.split_last().expect("non-empty");
-            format!(
-                "For all {}, and {last}, if {witness} supports that {head}, then ",
-                init.join(", ")
-            )
-        }
-    }
-}
-
 fn synthesize_targets(
     params: &[String],
     head: &str,
     witness: &str,
     body: &DefinedBody,
 ) -> Result<Vec<Sentence>, CompileError> {
-    let prefix = format_quantifier_prefix(params, head, witness);
+    let head = head.trim_end_matches('.');
+    let prefix = format!("If {witness} shows that {head}, then ");
     let param_spellings: Vec<Spelling> = params
         .iter()
         .map(|p| Spelling {
@@ -3935,9 +3895,9 @@ mod tests {
         assert_eq!(
             texts,
             vec![
-                "For all c, if out.csv supports that c is a high-value customer, then c is a customer.",
-                "For all c, if out.csv supports that c is a high-value customer, then it is not the case that c is suspended.",
-                "For all c, if out.csv supports that c is a high-value customer, then c has lifetime sales > $25 million or c has > 1000 seats.",
+                "If out.csv shows that c is a high-value customer, then c is a customer.",
+                "If out.csv shows that c is a high-value customer, then it is not the case that c is suspended.",
+                "If out.csv shows that c is a high-value customer, then c has lifetime sales > $25 million or c has > 1000 seats.",
             ]
         );
 
@@ -3954,7 +3914,7 @@ mod tests {
         };
         assert_eq!(
             targets[0].text,
-            "For all customer and account, if owners.csv supports that customer owns account, then customer is the billing owner of account."
+            "If owners.csv shows that customer owns account, then customer is the billing owner of account."
         );
 
         let leaf = compiled(
@@ -3971,8 +3931,8 @@ mod tests {
         assert_eq!(
             targets.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(),
             vec![
-                "For all c, if out.csv supports that c is high value, then c is high value.",
-                "For all c, if out.csv contradicts that c is high value, then it is not the case that c is high value.",
+                "If out.csv shows that c is high value, then c is high value.",
+                "If c is high value, then out.csv shows it.",
             ]
         );
         assert!(matches!(
@@ -4069,7 +4029,7 @@ mod tests {
         assert_eq!(
             targets.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(),
             vec![
-                "For all t, if erased.csv supports that t is canceled, then there exists n such that (t has n cancels stacked on it and n is odd)."
+                "If erased.csv shows that t is canceled, then there exists n such that (t has n cancels stacked on it and n is odd)."
             ]
         );
 
@@ -4079,8 +4039,8 @@ mod tests {
         assert_eq!(
             targets.iter().map(|s| s.text.as_str()).collect::<Vec<_>>(),
             vec![
-                "For all ca and a, if acts.csv supports that ca acts on a, then ca converts from a.",
-                "For all ca and a, if acts.csv supports that ca acts on a, then it is not the case that there exists cancel such that ca is canceled by cancel.",
+                "If acts.csv shows that ca acts on a, then ca converts from a.",
+                "If acts.csv shows that ca acts on a, then it is not the case that there exists cancel such that ca is canceled by cancel.",
             ]
         );
 
@@ -4357,7 +4317,7 @@ mod tests {
             panic!("expected ground Cert");
         };
         assert_eq!(label, "ground (active c) via out.csv");
-        assert!(targets[0].text.contains("if out.csv supports"), "{targets:?}");
+        assert!(targets[0].text.starts_with("If out.csv shows"), "{targets:?}");
         let Proposition::Claim { sentence, .. } = &bound.claims[2] else {
             panic!("expected Claim");
         };
@@ -4395,18 +4355,18 @@ mod tests {
         assert_eq!(neg_targets.len(), 1);
         assert_eq!(
             neg_targets[0].text,
-            "For all t, if anchors.json contradicts that this diff changes the t trait, then it is not the case that t signature changed."
+            "If t signature changed, then anchors.json shows that this diff changes the t trait."
         );
 
         let Proposition::Cert { targets: iff_targets, .. } = &compiled.claims[1] else {
             panic!("expected iff ground Cert");
         };
         assert_eq!(iff_targets.len(), 3);
-        assert!(iff_targets[0].text.contains("if out.csv supports"), "{iff_targets:?}");
-        assert!(iff_targets[1].text.contains("if out.csv supports"), "{iff_targets:?}");
+        assert!(iff_targets[0].text.starts_with("If out.csv shows"), "{iff_targets:?}");
+        assert!(iff_targets[1].text.starts_with("If out.csv shows"), "{iff_targets:?}");
         assert_eq!(
             iff_targets[2].text,
-            "For all c, if out.csv contradicts that c is active, then it is not the case that (c exists and c paid)."
+            "If c exists and c paid, then out.csv shows that c is active."
         );
     }
 }

@@ -364,12 +364,14 @@ artifact:
 
 - **Positive soundness (`implies`):**
   `(ground (implies (witness $run/out.csv) (high_value_customer c)) <proof>)` proves
-  `if out.csv supports <head>, then <head>`. At use sites, a passing certificate yields
-  `True` when the witness entails the claim, and `Unknown` otherwise.
+  `If out.csv shows that <head>, then <head>.` (or `... then <conjunct>.` for an uncertified
+  `define`). At use sites, a passing certificate yields `True` when the witness entails the
+  claim, and `Unknown` otherwise.
 - **Negative soundness / refutation (`implies ... (not ...)`):**
   `(ground (implies (witness $run/anchors.json) (not (high_value_customer c))) <proof>)`
-  proves `if anchors.json contradicts <head>, then it is not the case that <head>`. Yields
-  `False` when the witness contradicts the claim, and `Unknown` otherwise.
+  proves `If <head>, then anchors.json shows it.` (or `If <body>, then anchors.json shows that
+  <head>.` for an uncertified `define`). Yields `False` when the witness contradicts the claim,
+  and `Unknown` otherwise.
 - **Two-sided completeness (`iff`):**
   `(ground (iff (witness $run/out.csv) (high_value_customer c)) <proof>)` proves **both**
   directions, unlocking full 3-valued evaluation (`True`, `False`, or `Unknown`) at use sites.

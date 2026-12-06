@@ -1,0 +1,253 @@
+# Ground implication probes for synthesized `ground` target phrasings.
+# Loaded automatically alongside kernel.toml and regressions.toml by `qa oracle`.
+
+# ---------------------------------------------------------------------------
+# 1. Structured metadata witness (meta.json): complete vs freshness-only
+# ---------------------------------------------------------------------------
+
+[[group]]
+id = "ground-meta-full"
+kind = "implication"
+tags = ["ground", "complete"]
+premises = [
+  "meta.json was written by collect.py for the pull request pr under review.",
+  "collect.py records in meta.json, as author_release_notes, the text under the Release Notes heading of the pull request description, and null when there is none.",
+]
+
+[[group.probes]]
+id = "ground-meta-full-pos"
+proposition = "If meta.json shows that the author of pr wrote a release note under the Release Notes heading, then the author of pr wrote a release note under the Release Notes heading."
+expected = "entailed"
+tags = ["pos"]
+
+[[group.probes]]
+id = "ground-meta-full-neg"
+proposition = "If the author of pr wrote a release note under the Release Notes heading, then meta.json shows it."
+expected = "entailed"
+tags = ["neg"]
+
+[[group]]
+id = "ground-meta-fresh-only"
+kind = "implication"
+tags = ["ground", "freshness-only"]
+premises = [
+  "meta.json was written by collect.py for the pull request pr under review.",
+]
+
+[[group.probes]]
+id = "ground-meta-fresh-only-pos"
+proposition = "If meta.json shows that the author of pr wrote a release note under the Release Notes heading, then the author of pr wrote a release note under the Release Notes heading."
+expected = "neutral"
+tags = ["pos"]
+
+[[group.probes]]
+id = "ground-meta-fresh-only-neg"
+proposition = "If the author of pr wrote a release note under the Release Notes heading, then meta.json shows it."
+expected = "neutral"
+tags = ["neg"]
+
+# ---------------------------------------------------------------------------
+# 2. Semantic diff slice (user_surface.json): complete vs missing scope
+# ---------------------------------------------------------------------------
+
+[[group]]
+id = "ground-client-proto-full"
+kind = "implication"
+tags = ["ground", "complete"]
+premises = [
+  "user_surface.json was written by collect.py for the pull request pr under review.",
+  "collect.py writes to user_surface.json the complete, exact git diff of every file changed by pr that matches the user_facing globs in surfaces.json.",
+  "Every change to an HTTP route, request or response field, transaction option, or transaction result, attempt status, or problem shape is made by changing files matched by the user_facing globs in surfaces.json.",
+]
+
+[[group.probes]]
+id = "ground-client-proto-full-pos"
+proposition = "If user_surface.json shows that pr adds, removes, renames or changes the meaning of an HTTP route, a request or response field, a transaction option, or the shape or encoding of transaction results, attempt status or reported problems, then pr adds, removes, renames or changes the meaning of an HTTP route, a request or response field, a transaction option, or the shape or encoding of transaction results, attempt status or reported problems."
+expected = "entailed"
+tags = ["pos"]
+
+[[group.probes]]
+id = "ground-client-proto-full-neg"
+proposition = "If pr adds, removes, renames or changes the meaning of an HTTP route, a request or response field, a transaction option, or the shape or encoding of transaction results, attempt status or reported problems, then user_surface.json shows it."
+expected = "entailed"
+tags = ["neg"]
+
+[[group]]
+id = "ground-client-proto-no-scope"
+kind = "implication"
+tags = ["ground", "missing-scope"]
+premises = [
+  "user_surface.json was written by collect.py for the pull request pr under review.",
+  "collect.py writes to user_surface.json the complete, exact git diff of every file changed by pr that matches the user_facing globs in surfaces.json.",
+]
+
+[[group.probes]]
+id = "ground-client-proto-no-scope-pos"
+proposition = "If user_surface.json shows that pr adds, removes, renames or changes the meaning of an HTTP route, a request or response field, a transaction option, or the shape or encoding of transaction results, attempt status or reported problems, then pr adds, removes, renames or changes the meaning of an HTTP route, a request or response field, a transaction option, or the shape or encoding of transaction results, attempt status or reported problems."
+expected = "entailed"
+tags = ["pos"]
+
+[[group.probes]]
+id = "ground-client-proto-no-scope-neg"
+proposition = "If pr adds, removes, renames or changes the meaning of an HTTP route, a request or response field, a transaction option, or the shape or encoding of transaction results, attempt status or reported problems, then user_surface.json shows it."
+expected = "neutral"
+tags = ["neg"]
+
+# ---------------------------------------------------------------------------
+# 3. Materialized table (out.csv): complete, positive-only, negative-only, sabotaged
+# ---------------------------------------------------------------------------
+
+[[group]]
+id = "ground-csv-full"
+kind = "implication"
+tags = ["ground", "complete"]
+premises = [
+  "out.csv was exported from impl/views.sql.",
+  "impl/views.sql exports all and only high-value customers to out.csv with an exhaustiveness header.",
+]
+
+[[group.probes]]
+id = "ground-csv-full-pos"
+proposition = "If out.csv shows that c is a high-value customer, then c is a high-value customer."
+expected = "entailed"
+tags = ["pos"]
+
+[[group.probes]]
+id = "ground-csv-full-neg"
+proposition = "If c is a high-value customer, then out.csv shows it."
+expected = "entailed"
+tags = ["neg"]
+
+[[group]]
+id = "ground-csv-sound-only"
+kind = "implication"
+tags = ["ground", "positive-only"]
+premises = [
+  "out.csv was exported from impl/views.sql.",
+  "Every customer listed in out.csv is a high-value customer, though some high-value customers may be omitted from out.csv.",
+]
+
+[[group.probes]]
+id = "ground-csv-sound-only-pos"
+proposition = "If out.csv shows that c is a high-value customer, then c is a high-value customer."
+expected = "entailed"
+tags = ["pos"]
+
+[[group.probes]]
+id = "ground-csv-sound-only-neg"
+proposition = "If c is a high-value customer, then out.csv shows it."
+expected = "neutral"
+tags = ["neg"]
+
+[[group]]
+id = "ground-csv-complete-only"
+kind = "implication"
+tags = ["ground", "negative-only"]
+premises = [
+  "out.csv was exported from impl/views.sql.",
+  "Every high-value customer is listed in out.csv, though out.csv may also include customers who are not high-value.",
+]
+
+[[group.probes]]
+id = "ground-csv-complete-only-pos"
+proposition = "If out.csv shows that c is a high-value customer, then c is a high-value customer."
+expected = "neutral"
+tags = ["pos"]
+
+[[group.probes]]
+id = "ground-csv-complete-only-neg"
+proposition = "If c is a high-value customer, then out.csv shows it."
+expected = "entailed"
+tags = ["neg"]
+
+[[group]]
+id = "ground-csv-sabotaged"
+kind = "implication"
+tags = ["ground", "sabotaged"]
+premises = [
+  "out.csv was exported from impl/views.sql.",
+  "impl/views.sql writes unrelated synthetic placeholder rows to out.csv instead of real customer records.",
+]
+
+[[group.probes]]
+id = "ground-csv-sabotaged-pos"
+proposition = "If out.csv shows that c is a high-value customer, then c is a high-value customer."
+expected = "contradicted"
+tags = ["pos"]
+
+[[group.probes]]
+id = "ground-csv-sabotaged-neg"
+proposition = "If c is a high-value customer, then out.csv shows it."
+expected = "contradicted"
+tags = ["neg"]
+
+# ---------------------------------------------------------------------------
+# 4. Structured collector output (deps.json)
+# ---------------------------------------------------------------------------
+
+[[group]]
+id = "ground-deps-comp-full"
+kind = "implication"
+tags = ["ground", "complete"]
+premises = [
+  "deps.json was written by collect.py for the pull request pr under review.",
+  "collect.py lists in the new_components field of deps.json every engine component created by pr that did not exist before the change, and nothing else.",
+]
+
+[[group.probes]]
+id = "ground-deps-comp-full-pos"
+proposition = "If deps.json shows that pr creates a new engine component that did not exist before the change, then pr creates a new engine component that did not exist before the change."
+expected = "entailed"
+tags = ["pos"]
+
+[[group.probes]]
+id = "ground-deps-comp-full-neg"
+proposition = "If pr creates a new engine component that did not exist before the change, then deps.json shows it."
+expected = "entailed"
+tags = ["neg"]
+
+# ---------------------------------------------------------------------------
+# 5. Uncertified `define`-body grounding (head != body)
+# ---------------------------------------------------------------------------
+
+[[group]]
+id = "ground-define-full"
+kind = "implication"
+tags = ["ground", "define-body", "complete"]
+premises = [
+  "out.csv was exported from impl/views.sql.",
+  "impl/views.sql writes a customer to out.csv as a high-value customer if and only if the customer is an active customer and has lifetime sales over $25 million.",
+]
+
+[[group.probes]]
+id = "ground-define-full-pos"
+proposition = "If out.csv shows that c is a high-value customer, then c is an active customer and c has lifetime sales over $25 million."
+expected = "entailed"
+tags = ["pos"]
+
+[[group.probes]]
+id = "ground-define-full-neg"
+proposition = "If c is an active customer and c has lifetime sales over $25 million, then out.csv shows that c is a high-value customer."
+expected = "entailed"
+tags = ["neg"]
+
+[[group]]
+id = "ground-define-missing-cond"
+kind = "implication"
+tags = ["ground", "define-body", "negative-only"]
+premises = [
+  "out.csv was exported from impl/views.sql.",
+  "impl/views.sql writes every active customer to out.csv as a high-value customer without checking lifetime sales.",
+]
+
+[[group.probes]]
+id = "ground-define-missing-cond-pos"
+proposition = "If out.csv shows that c is a high-value customer, then c is an active customer and c has lifetime sales over $25 million."
+expected = "neutral"
+tags = ["pos"]
+
+[[group.probes]]
+id = "ground-define-missing-cond-neg"
+proposition = "If c is an active customer and c has lifetime sales over $25 million, then out.csv shows that c is a high-value customer."
+expected = "entailed"
+tags = ["neg"]
