@@ -152,7 +152,7 @@ requests sent to the oracle.
 
 To illustrate this flow, an agent created the below diagram based on the [architecture
 brief](/briefs/architecture/architecture.brief). Each node and each arrow is backed by
-witnesses from the autoground source code. All briefs are checked during pre-commit, so any
-drift between implementation and diagram will be caught immediately.
+witnesses from the autoground source code. All briefs are checked in CI, so any
+drift between implementation and diagram will be caught automatically.
 
 ![autoground architecture](/briefs/architecture/architecture.svg)
