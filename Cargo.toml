@@ -3,7 +3,7 @@ members = [".", "qa"]
 
 [package]
 name = "autoground"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 rust-version = "1.88"
 description = "Establish and maintain an accurate mental model of a codebase."
