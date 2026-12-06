@@ -1065,18 +1065,29 @@ fn ground_checks_imported_certificate_once_and_enforces_soundness() {
 }
 
 #[test]
-fn bodyless_define_is_true_without_oracle_calls_and_supports_implications() {
-    let dir = scratch("bodyless-define");
+fn requirement_requires_certification_and_propagates_cert_failure_across_namespaces() {
+    use crate::compiler::{link, Loaded};
+
+    let dir = scratch("requirement-cert-chain");
+    fs::create_dir_all(dir.join("impl")).unwrap();
+    fs::create_dir_all(dir.join("app")).unwrap();
+    fs::write(dir.join("impl/types.rs"), "enum CorporateAction { Merger }\n").unwrap();
+    fs::write(dir.join("impl/collect.py"), "def collect(): return {}\n").unwrap();
+    fs::write(dir.join("impl/out.json"), "{\"valid\": true}\n").unwrap();
+
+    // Uncertified named and unnamed requirements stay unknown and do not discharge claims.
     let mut oracle = Rec::new(entailed);
-    let report = check(
+    let uncertified = check(
         &compiled(
             r#"
 (name CorporateAction)
 (name Merger)
 (sense is_a "{X} is a sub-type of {Y}")
 (requirement (is_a Merger CorporateAction))
-(and (is_a Merger CorporateAction))
+(requirement inv "collect.py preserves all fields")
+(and (is_a Merger CorporateAction) (inv))
 (claim "mergers are corporate actions" (is_a Merger CorporateAction))
+(claim "fields are preserved" (inv))
 "#,
         ),
         &dir,
@@ -1084,12 +1095,123 @@ fn bodyless_define_is_true_without_oracle_calls_and_supports_implications() {
         &mut oracle,
     )
     .unwrap();
-    assert_eq!(report.claims[0].value, Value::True);
-    assert_eq!(report.claims[1].value, Value::True);
-    assert_eq!(oracle.seen.len(), 1);
+    assert_eq!(uncertified.claims[0].value, Value::Unknown);
+    assert_eq!(uncertified.claims[1].value, Value::Unknown);
+    assert_eq!(uncertified.claims[2].value, Value::Unknown);
+
+    // Cross-namespace certified requirements and facts propagate truth and fail closed on breakage.
+    let files = vec![
+        Loaded {
+            path: "ontology.brief".into(),
+            program: parse(
+                r#"
+(ns acme.ontology)
+(name CorporateAction)
+(name Merger)
+(sense is_a "{X} is a sub-type of {Y}")
+(sense valid "{X} is valid")
+(requirement (is_a Merger CorporateAction))
+"#,
+            )
+            .unwrap(),
+        },
+        Loaded {
+            path: "impl/cert.brief".into(),
+            program: parse(
+                r#"
+(ns acme.cert (:require [acme.ontology :refer :all]))
+(requirement step1 "collect.py extracts fields faithfully")
+(requirement step2 "out.json reflects extracted fields")
+(certify (is_a Merger CorporateAction) (witness "types.rs"))
+(claim "collect.py reads all fields" (witness "collect.py"))
+(certify (step1) (and "collect.py reads all fields"))
+(certify (step2) (and (step1)))
+(ground (implies (witness "out.json") (valid x)) (and (step2)))
+"#,
+            )
+            .unwrap(),
+        },
+    ];
+    let consumer = parse(
+        r#"
+(ns acme.app
+  (:require
+    [acme.ontology :refer :all]
+    [acme.cert :refer :all]))
+(claim "mergers are corporate actions" (is_a Merger CorporateAction))
+(claim "fields are faithfully extracted" (step2))
+(and (valid Merger))
+"#,
+    )
+    .unwrap();
+    let linked = link(&consumer, Some("app/decision.brief"), &files).unwrap();
+
+    let mut all_pass = Rec::new(entailed);
+    let ok = check(
+        &linked.claims,
+        &dir.join("app"),
+        DEFAULT_BODY_BYTES,
+        &mut all_pass,
+    )
+    .unwrap();
+    assert_eq!(ok.claims[0].value, Value::True);
+    assert_eq!(ok.claims[1].value, Value::True);
+    assert_eq!(ok.claims[2].value, Value::True);
+
+    // Breaking the upstream collect.py claim blocks step1, step2, the grounded sense, and consumer claims.
+    let mut bad_collect = Rec::new(|req| {
+        let prop = req.instructions["proposition"].as_str().unwrap_or("");
+        if prop.contains("collect.py reads all fields") {
+            choice("neutral", 0.90)
+        } else {
+            choice("entailed", 0.95)
+        }
+    });
+    let blocked = check(
+        &linked.claims,
+        &dir.join("app"),
+        DEFAULT_BODY_BYTES,
+        &mut bad_collect,
+    )
+    .unwrap();
+    assert_eq!(blocked.claims[0].value, Value::True);
+    assert_eq!(blocked.claims[1].value, Value::Unknown);
     assert_eq!(
-        oracle.seen[0].state["sentences"][0].as_str().unwrap(),
-        "Merger is a sub-type of CorporateAction"
+        blocked.claims[1].children[0].failure,
+        Some(Failure::CertificateFailed {
+            cert: "certify:acme.cert:acme.cert/step1".into(),
+        })
+    );
+    assert_eq!(blocked.claims[2].value, Value::Unknown);
+    assert_eq!(
+        blocked.claims[2].children[0].failure,
+        Some(Failure::CertificateFailed {
+            cert: "certify:acme.cert:acme.cert/step1".into(),
+        })
+    );
+
+    // Breaking the certified unnamed fact witness blocks the consumer claim citing it.
+    let mut bad_fact = Rec::new(|req| {
+        let prop = req.instructions["proposition"].as_str().unwrap_or("");
+        if prop.contains("Merger is a sub-type of CorporateAction") {
+            choice("neutral", 0.90)
+        } else {
+            choice("entailed", 0.95)
+        }
+    });
+    let fact_blocked = check(
+        &linked.claims,
+        &dir.join("app"),
+        DEFAULT_BODY_BYTES,
+        &mut bad_fact,
+    )
+    .unwrap();
+    assert_eq!(fact_blocked.claims[0].value, Value::Unknown);
+    assert_eq!(
+        fact_blocked.claims[0].children[0].failure,
+        Some(Failure::CertificateFailed {
+            cert: "fact:Merger is a sub-type of CorporateAction".into(),
+        })
     );
 }
 

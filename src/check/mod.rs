@@ -217,6 +217,11 @@ impl Prepared {
             for cert_id in cert.cert_ids {
                 let value = cert_lemmas
                     .get(&cert_id)
+                    .or_else(|| {
+                        cert_id
+                            .strip_prefix("fact:")
+                            .and_then(|fact| cert_lemmas.get(fact))
+                    })
                     .copied()
                     .unwrap_or(Value::Unknown);
                 cert_seed.insert(cert_id, value);
@@ -258,6 +263,9 @@ fn proposition_cites_dollar(proposition: &Proposition) -> bool {
                     Support::Witness { paths } => paths.iter().any(|path| path == "$"),
                     Support::Sentence(inner) => proposition_cites_dollar(inner),
                 }
+        }
+        Proposition::Certified { certificate, .. } => {
+            certificate.iter().any(proposition_cites_dollar)
         }
         Proposition::Grounded {
             witness,
@@ -313,6 +321,11 @@ fn collect_named_dollars(proposition: &Proposition, out: &mut BTreeSet<String>) 
             match support {
                 Support::Witness { paths } => record(paths, out),
                 Support::Sentence(inner) => collect_named_dollars(inner, out),
+            }
+        }
+        Proposition::Certified { certificate, .. } => {
+            for item in certificate {
+                collect_named_dollars(item, out);
             }
         }
         Proposition::Grounded {
@@ -468,7 +481,9 @@ fn collect_heads(proposition: &Proposition, heads: &mut HashSet<String>) {
             }
         }
         Proposition::Not(inner) => collect_heads(inner, heads),
-        Proposition::Sentence(_) | Proposition::Grounded { .. } => {}
+        Proposition::Sentence(_)
+        | Proposition::Grounded { .. }
+        | Proposition::Certified { .. } => {}
         Proposition::Defined { body, .. } => collect_heads(body, heads),
         Proposition::Claim { sentence, support } => {
             heads.insert(sentence.text.clone());
@@ -521,7 +536,8 @@ fn collect_cert_ids(props: &[Proposition], out: &mut Vec<String>) {
             }
             Proposition::Sentence(_)
             | Proposition::Assume(_)
-            | Proposition::Grounded { .. } => {}
+            | Proposition::Grounded { .. }
+            | Proposition::Certified { .. } => {}
         }
     }
 }
@@ -832,6 +848,35 @@ fn prepare<O: Oracle>(
                 }
             }
         }
+        Proposition::Certified {
+            sentence,
+            cert_id,
+            certificate,
+        } => {
+            register_imported_cert(
+                cert_id,
+                certificate,
+                sources,
+                bound,
+                budget,
+                oracle,
+                imported_certs,
+                seen_certs,
+            )?;
+            Ok(Work {
+                text: sentence.text.clone(),
+                expanded: expanded_text(sentence),
+                cert_id: Some(cert_id.clone()),
+                requires: Vec::new(),
+                ground_mode: None,
+                failure: None,
+                cites: Vec::new(),
+                children: Vec::new(),
+                implication: None,
+                asked: Vec::new(),
+                kind: Kind::CertUse,
+            })
+        }
         Proposition::Grounded {
             sentence,
             cert_id,
@@ -839,32 +884,16 @@ fn prepare<O: Oracle>(
             witness,
             mode,
         } => {
-            if !certificate.is_empty() && seen_certs.insert(cert_id.clone()) {
-                let cert_defs = defined_heads(certificate);
-                let mut cert_ids = Vec::new();
-                collect_cert_ids(certificate, &mut cert_ids);
-                if !cert_ids.contains(cert_id) {
-                    cert_ids.push(cert_id.clone());
-                }
-                let mut cert_work = Vec::with_capacity(certificate.len());
-                for item in certificate {
-                    cert_work.push(prepare(
-                        item,
-                        &cert_defs,
-                        sources,
-                        bound,
-                        budget,
-                        oracle,
-                        imported_certs,
-                        seen_certs,
-                    )?);
-                }
-                imported_certs.push(PreparedCert {
-                    cert_ids,
-                    work: cert_work,
-                    defs: cert_defs,
-                });
-            }
+            register_imported_cert(
+                cert_id,
+                certificate,
+                sources,
+                bound,
+                budget,
+                oracle,
+                imported_certs,
+                seen_certs,
+            )?;
             let cert_use = Work {
                 text: cert_id.clone(),
                 expanded: None,
@@ -986,6 +1015,47 @@ fn prepare<O: Oracle>(
             })
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn register_imported_cert<O: Oracle>(
+    cert_id: &str,
+    certificate: &[Proposition],
+    sources: &Sources<'_>,
+    bound: &BoundWitnesses,
+    budget: usize,
+    oracle: &mut O,
+    imported_certs: &mut Vec<PreparedCert>,
+    seen_certs: &mut HashSet<String>,
+) -> Result<(), CheckError> {
+    if certificate.is_empty() || !seen_certs.insert(cert_id.to_string()) {
+        return Ok(());
+    }
+    let cert_defs = defined_heads(certificate);
+    let mut cert_ids = Vec::new();
+    collect_cert_ids(certificate, &mut cert_ids);
+    if !cert_ids.iter().any(|id| id == cert_id) {
+        cert_ids.push(cert_id.to_string());
+    }
+    let mut cert_work = Vec::with_capacity(certificate.len());
+    for item in certificate {
+        cert_work.push(prepare(
+            item,
+            &cert_defs,
+            sources,
+            bound,
+            budget,
+            oracle,
+            imported_certs,
+            seen_certs,
+        )?);
+    }
+    imported_certs.push(PreparedCert {
+        cert_ids,
+        work: cert_work,
+        defs: cert_defs,
+    });
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1328,6 +1398,7 @@ fn push_premises(proposition: &Proposition, sentences: &mut Vec<String>) {
         }
         Proposition::Claim { sentence, .. }
         | Proposition::Defined { sentence, .. }
+        | Proposition::Certified { sentence, .. }
         | Proposition::Grounded { sentence, .. } => sentences.push(sentence.grounded.clone()),
         Proposition::And(xs) => {
             for proposition in xs {
@@ -1346,6 +1417,7 @@ fn statement(proposition: &Proposition) -> String {
         }
         Proposition::Claim { sentence, .. }
         | Proposition::Defined { sentence, .. }
+        | Proposition::Certified { sentence, .. }
         | Proposition::Grounded { sentence, .. } => sentence.grounded.clone(),
         Proposition::Cert { label, .. } => label.clone(),
         Proposition::And(xs) => xs.iter().map(statement).collect::<Vec<_>>().join(" and "),
@@ -1727,6 +1799,35 @@ fn eval_value(node: &Judged, lemmas: &HashMap<String, Value>) -> Value {
     }
 }
 
+fn resolve_cert_root(id: &str, roots: &HashMap<String, String>) -> String {
+    let mut cur = id;
+    let mut seen = HashSet::new();
+    while let Some(next) = roots.get(cur) {
+        if next == cur || !seen.insert(cur) {
+            break;
+        }
+        cur = next;
+    }
+    cur.to_string()
+}
+
+fn first_failed_cert_use(node: &Judged, lemmas: &HashMap<String, Value>) -> Option<String> {
+    if node.kind == Kind::CertUse {
+        if let Some(id) = &node.cert_id {
+            if lemmas.get(id).copied() != Some(Value::True) {
+                return Some(id.clone());
+            }
+        }
+        return None;
+    }
+    for child in &node.children {
+        if let Some(id) = first_failed_cert_use(child, lemmas) {
+            return Some(id);
+        }
+    }
+    None
+}
+
 fn record_cert_failures(
     nodes: &[Judged],
     lemmas: &HashMap<String, Value>,
@@ -1744,7 +1845,13 @@ fn record_cert_failures(
                         .requires
                         .iter()
                         .find(|req| lemmas.get(*req).copied() != Some(Value::True))
-                        .map(|req| roots.get(req).cloned().unwrap_or_else(|| req.clone()))
+                        .map(|req| resolve_cert_root(req, roots))
+                        .or_else(|| {
+                            node.children
+                                .iter()
+                                .find_map(|child| first_failed_cert_use(child, lemmas))
+                                .map(|req| resolve_cert_root(&req, roots))
+                        })
                         .unwrap_or_else(|| id.clone());
                     roots.insert(id.clone(), root);
                 }
@@ -1775,6 +1882,17 @@ fn render(
         Kind::Defined => {
             let (failure, verdict) = defined_failure(node, lemmas);
             (failure, verdict, Vec::new())
+        }
+        Kind::CertUse => {
+            let failure = (eval_value(node, lemmas) != Value::True).then(|| {
+                let cert = node
+                    .cert_id
+                    .as_ref()
+                    .map(|id| resolve_cert_root(id, cert_roots))
+                    .unwrap_or_else(|| "certificate".to_string());
+                Failure::CertificateFailed { cert }
+            });
+            (failure, None, Vec::new())
         }
         Kind::Grounded => {
             let (failure, verdict) = grounded_failure(node, lemmas, cert_roots);
@@ -1844,7 +1962,7 @@ fn failed_prereq_cert(
         .iter()
         .find(|req| lemmas.get(*req).copied() != Some(Value::True))
         .map(|req| Failure::CertificateFailed {
-            cert: cert_roots.get(req).cloned().unwrap_or_else(|| req.clone()),
+            cert: resolve_cert_root(req, cert_roots),
         })
 }
 
@@ -1875,7 +1993,7 @@ fn grounded_failure(
             .children
             .first()
             .and_then(|child| child.cert_id.as_ref())
-            .map(|id| cert_roots.get(id).cloned().unwrap_or_else(|| id.clone()))
+            .map(|id| resolve_cert_root(id, cert_roots))
             .unwrap_or_else(|| "certificate".to_string());
         return (Some(Failure::CertificateFailed { cert }), None);
     }

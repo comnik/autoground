@@ -701,6 +701,18 @@ fn rebase_prop(prop: &Proposition, from_file: &str, to_file: &str) -> Propositio
                 .map(|p| rebase_prop(p, from_file, to_file))
                 .collect(),
         },
+        Proposition::Certified {
+            sentence,
+            cert_id,
+            certificate,
+        } => Proposition::Certified {
+            sentence: sentence.clone(),
+            cert_id: cert_id.clone(),
+            certificate: certificate
+                .iter()
+                .map(|p| rebase_prop(p, from_file, to_file))
+                .collect(),
+        },
         Proposition::Grounded {
             sentence,
             cert_id,
@@ -1306,33 +1318,101 @@ mod tests {
     }
 
     #[test]
-    fn bodyless_define_exports_across_namespaces_and_can_be_claimed() {
-        let files = vec![loaded(
-            "ontology.brief",
-            r#"
+    fn requirement_exports_across_namespaces_and_bundles_certified_chains() {
+        let files = vec![
+            loaded(
+                "spec/ontology.brief",
+                r#"
 (ns acme.ontology)
 (name CorporateAction)
 (name Merger)
 (sense is_a "{X} is a sub-type of {Y}")
+(sense valid "{X} is valid")
 (requirement (is_a Merger CorporateAction))
 "#,
-        )];
-        let consumer = parse(
+            ),
+            loaded(
+                "impl/cert.brief",
+                r#"
+(ns acme.cert (:require [acme.ontology :refer :all]))
+(requirement step1 "collect.py preserves all fields")
+(certify (is_a Merger CorporateAction) (witness "types.rs"))
+(claim "collect.py reads every field" (witness "collect.py"))
+(certify (step1) (and "collect.py reads every field"))
+(ground (implies (witness "out.json") (valid x)) (and (step1)))
+"#,
+            ),
+        ];
+
+        // Importing the ontology alone leaves requirements unresolved.
+        let uncertified = parse(
             r#"
 (ns acme.consumer (:require [acme.ontology :refer :all]))
 (and (is_a Merger CorporateAction))
 "#,
         )
         .unwrap();
-        let compiled = link(&consumer, None, &files).unwrap();
+        let compiled = link(&uncertified, Some("app/check.brief"), &files).unwrap();
         assert!(compiled.assumptions.is_empty());
         assert_eq!(
             compiled.claims,
-            vec![Proposition::And(vec![Proposition::Defined {
-                sentence: "Merger is a sub-type of CorporateAction".into(),
-                body: Box::new(Proposition::And(Vec::new())),
-            }])]
+            vec![Proposition::And(vec![Proposition::Sentence(
+                "Merger is a sub-type of CorporateAction".into()
+            )])]
         );
+
+        // Importing the certificate carries certified facts and transitive requirement chains.
+        let consumer = parse(
+            r#"
+(ns acme.consumer
+  (:require
+    [acme.ontology :refer :all]
+    [acme.cert :refer :all]))
+(and (is_a Merger CorporateAction) (step1) (valid Merger))
+"#,
+        )
+        .unwrap();
+        let linked = link(&consumer, Some("app/check.brief"), &files).unwrap();
+        let Proposition::And(items) = &linked.claims[0] else {
+            panic!("expected And");
+        };
+        assert!(matches!(
+            &items[0],
+            Proposition::Certified { cert_id, certificate, .. }
+                if cert_id == "fact:Merger is a sub-type of CorporateAction"
+                    && matches!(
+                        certificate.as_slice(),
+                        [Proposition::Claim {
+                            support: Support::Witness { paths },
+                            ..
+                        }] if paths == &vec!["../impl/types.rs".to_string()]
+                    )
+        ));
+        assert!(matches!(
+            &items[1],
+            Proposition::Certified { cert_id, certificate, .. }
+                if cert_id == "certify:acme.cert:acme.cert/step1" && certificate.len() == 2
+        ));
+        let Proposition::Grounded { certificate, .. } = &items[2] else {
+            panic!("expected Grounded for valid");
+        };
+        assert_eq!(certificate.len(), 3);
+        assert!(matches!(
+            &certificate[0],
+            Proposition::Claim {
+                sentence,
+                support: Support::Witness { paths },
+            } if sentence.text == "collect.py reads every field"
+                && paths == &vec!["../impl/collect.py".to_string()]
+        ));
+        assert!(matches!(
+            &certificate[1],
+            Proposition::Cert { cert_id, .. } if cert_id == "certify:acme.cert:acme.cert/step1"
+        ));
+        assert!(matches!(
+            &certificate[2],
+            Proposition::Cert { cert_id, .. } if cert_id == "ground:acme.cert:acme.ontology/valid"
+        ));
 
         let verifier = parse(
             r#"
@@ -1342,7 +1422,7 @@ mod tests {
 "#,
         )
         .unwrap();
-        let verified = link(&verifier, None, &files).unwrap();
+        let verified = link(&verifier, Some("app/verify.brief"), &files).unwrap();
         assert_eq!(
             verified.claims[1],
             Proposition::And(vec![Proposition::Sentence(

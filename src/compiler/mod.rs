@@ -725,7 +725,7 @@ fn collect_def(
             collect_support(support, defs)?;
             defs.insert(DefKey::Cert(cert_id.clone()), Def::Claim(support.clone()));
         }
-        Proposition::Grounded { .. } => {}
+        Proposition::Grounded { .. } | Proposition::Certified { .. } => {}
         Proposition::Assume(sentence) => define(sentence, Def::Assume, defs)?,
         Proposition::Scope { body, .. } => {
             for proposition in body {
@@ -827,6 +827,11 @@ fn prop_deps(proposition: &Proposition, defs: &HashMap<DefKey, Def>) -> Vec<DefK
             }
         }
         Proposition::Grounded {
+            cert_id,
+            certificate,
+            ..
+        }
+        | Proposition::Certified {
             cert_id,
             certificate,
             ..
@@ -2323,7 +2328,7 @@ fn resolve(
         }),
         Formula::Apply { reading, args, .. } => {
             if let Reading::Sense(ident) = reading {
-                if let Some((_, constraint)) = resolve_constraint_ident(
+                if let Some((key, constraint)) = resolve_constraint_ident(
                     ident,
                     &defs.constraints,
                     &defs.constraint_names,
@@ -2341,10 +2346,19 @@ fn resolve(
                     {
                         return Ok(Proposition::Sentence(constraint.sentence.clone()));
                     }
-                    return Ok(Proposition::Defined {
-                        sentence: constraint.sentence.clone(),
-                        body: Box::new(Proposition::And(Vec::new())),
-                    });
+                    if let Some(cert) = defs.certifies.get(&key) {
+                        for assumption in &cert.assumptions {
+                            if !ctx.used_ground_assumptions.contains(assumption) {
+                                ctx.used_ground_assumptions.push(assumption.clone());
+                            }
+                        }
+                        return Ok(Proposition::Certified {
+                            sentence: constraint.sentence.clone(),
+                            cert_id: cert.cert_id.clone(),
+                            certificate: cert.certificate.clone(),
+                        });
+                    }
+                    return Ok(Proposition::Sentence(constraint.sentence.clone()));
                 }
             }
             let mut arg_spellings = Vec::with_capacity(args.len());
@@ -2416,14 +2430,23 @@ fn resolve_applied_sentence(
             });
         }
     }
-    if defs.facts.contains_key(&sentence.text) {
-        return Ok(Proposition::Defined {
-            sentence,
-            body: Box::new(Proposition::And(Vec::new())),
-        });
-    }
+    Ok(resolve_certified_fact(sentence, ctx))
+}
 
-    Ok(Proposition::Sentence(sentence))
+fn resolve_certified_fact(sentence: Sentence, ctx: &mut Ctx<'_>) -> Proposition {
+    if let Some(cert) = ctx.imports.certified_facts.get(&sentence.text) {
+        for assumption in &cert.assumptions {
+            if !ctx.used_ground_assumptions.contains(assumption) {
+                ctx.used_ground_assumptions.push(assumption.clone());
+            }
+        }
+        return Proposition::Certified {
+            sentence,
+            cert_id: cert.cert_id.clone(),
+            certificate: cert.certificate.clone(),
+        };
+    }
+    Proposition::Sentence(sentence)
 }
 
 fn instantiate_defined_body(
@@ -2463,16 +2486,10 @@ fn instantiate_defined_body(
             let grounded = render_defined_body(body, params, true, false)?;
             let sentence = Sentence { text, grounded };
             remember(&mut ctx.expansions, &sentence)?;
-            if !ctx.assumed.contains(&sentence.text)
-                && !ctx.claimed.contains(&sentence.text)
-                && defs.facts.contains_key(&sentence.text)
-            {
-                return Ok(Proposition::Defined {
-                    sentence,
-                    body: Box::new(Proposition::And(Vec::new())),
-                });
+            if ctx.assumed.contains(&sentence.text) || ctx.claimed.contains(&sentence.text) {
+                return Ok(Proposition::Sentence(sentence));
             }
-            Ok(Proposition::Sentence(sentence))
+            Ok(resolve_certified_fact(sentence, ctx))
         }
         DefinedBody::Apply {
             sense_key,
@@ -2748,7 +2765,9 @@ fn collect_exportable_props(
                     .entry(cert_id.clone())
                     .or_insert_with(|| prop.clone());
             }
-            Proposition::Sentence(_) | Proposition::Grounded { .. } => {}
+            Proposition::Sentence(_)
+            | Proposition::Grounded { .. }
+            | Proposition::Certified { .. } => {}
         }
     }
 }
@@ -2777,7 +2796,9 @@ fn collect_inline_defs(prop: &Proposition, out: &mut HashSet<String>) {
                 collect_inline_defs(inner, out);
             }
         }
-        Proposition::Sentence(_) | Proposition::Grounded { .. } => {}
+        Proposition::Sentence(_)
+        | Proposition::Grounded { .. }
+        | Proposition::Certified { .. } => {}
     }
 }
 
@@ -2882,6 +2903,11 @@ fn bundle_deps(
             cert_id,
             certificate,
             ..
+        }
+        | Proposition::Certified {
+            cert_id,
+            certificate,
+            ..
         } => {
             if certificate.is_empty() && !visited_certs.contains(cert_id) {
                 if let Some(cert_prop) = local_certs.get(cert_id) {
@@ -2930,7 +2956,8 @@ fn collect_assumptions_from_props(props: &[Proposition], out: &mut Vec<String>) 
                     collect_assumptions_from_props(std::slice::from_ref(inner), out);
                 }
             }
-            Proposition::Grounded { certificate, .. } => {
+            Proposition::Grounded { certificate, .. }
+            | Proposition::Certified { certificate, .. } => {
                 collect_assumptions_from_props(certificate, out);
             }
             Proposition::Sentence(_) => {}
@@ -3949,7 +3976,7 @@ mod tests {
     }
 
     #[test]
-    fn bodyless_define_desugars_to_empty_and_and_allows_multiple_facts_per_sense() {
+    fn requirement_facts_stay_unresolved_until_certified_and_reject_duplicates_and_cycles() {
         let c = compiled(
             r#"
 (name CorporateAction)
@@ -3965,14 +3992,8 @@ mod tests {
         assert_eq!(
             c.claims,
             vec![Proposition::And(vec![
-                Proposition::Defined {
-                    sentence: "Merger is a sub-type of CorporateAction".into(),
-                    body: Box::new(Proposition::And(Vec::new())),
-                },
-                Proposition::Defined {
-                    sentence: "Dividend is a sub-type of CorporateAction".into(),
-                    body: Box::new(Proposition::And(Vec::new())),
-                },
+                Proposition::Sentence("Merger is a sub-type of CorporateAction".into()),
+                Proposition::Sentence("Dividend is a sub-type of CorporateAction".into()),
             ])]
         );
 
@@ -3990,6 +4011,20 @@ mod tests {
         )
         .unwrap_err();
         assert!(dup.message.contains("duplicate requirement"), "{dup}");
+
+        let cycle = compile(
+            &parse(
+                r#"
+(requirement a "A holds")
+(requirement b "B holds")
+(certify (a) (b))
+(certify (b) (a))
+"#,
+            )
+            .unwrap(),
+        )
+        .unwrap_err();
+        assert!(cycle.message.contains("in terms of itself"), "{cycle}");
     }
 
     #[test]
@@ -4166,9 +4201,10 @@ mod tests {
 
         assert_eq!(
             c.claims[5],
-            Proposition::And(vec![Proposition::Defined {
+            Proposition::And(vec![Proposition::Certified {
                 sentence: "for all ca and t, if ca affects t, then there exists ef such that (ca yields ef and ef cancels t)".into(),
-                body: Box::new(Proposition::And(Vec::new())),
+                cert_id: "certify:yields_exchange_from".into(),
+                certificate: Vec::new(),
             }])
         );
 

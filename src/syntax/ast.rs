@@ -198,6 +198,11 @@ pub enum Proposition {
         requires: Vec<String>,
         imported: Vec<Proposition>,
     },
+    Certified {
+        sentence: Sentence,
+        cert_id: String,
+        certificate: Vec<Proposition>,
+    },
     Grounded {
         sentence: Sentence,
         cert_id: String,
