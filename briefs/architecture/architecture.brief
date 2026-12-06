@@ -5,6 +5,7 @@
 (name Filesystem)
 (name Oracle)
 (name JevOracle)
+(name CachingOracle)
 
 (term brief "a parsed brief, held in a Program value")
 (term Claim "claim")
@@ -19,6 +20,7 @@
 (sense read_through "the files that {witness} cites are read through implementations of the {source} trait")
 (sense combines "the Proposition inside {sentence} can combine other propositions with {connectives}, and check computes the value of such a combination from the values of its operands without asking the oracle")
 (sense implemented_by "the {interface} trait is implemented by {implementation}")
+(sense wraps "an instance of {wrapper} wraps an inner {interface} implementation, deduplicating identical classifications by content digest and forwarding misses")
 
 (claim (compiles_to brief Claim)
   (witness "../../src/compiler/mod.rs"))
@@ -32,6 +34,12 @@
 
 (claim (implemented_by Oracle JevOracle)
   (witness "../../src/oracle/jev.rs"))
+
+(claim (implemented_by Oracle CachingOracle)
+  (witness "../../src/oracle/cache.rs"))
+
+(claim (wraps CachingOracle Oracle)
+  (witness "../../src/oracle/cache.rs"))
 
 (claim (judges Oracle Support)
   (and

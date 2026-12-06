@@ -5,6 +5,7 @@
 %% (sense read_through "the files that {witness} cites are read through implementations of the {source} trait")
 %% (sense combines "the Proposition inside {sentence} can combine other propositions with {connectives}, and check computes the value of such a combination from the values of its operands without asking the oracle")
 %% (sense implemented_by "the {interface} trait is implemented by {implementation}")
+%% (sense wraps "an instance of {wrapper} wraps an inner {interface} implementation, deduplicating identical classifications by content digest and forwarding misses")
 %% (assume "the check module asks an Oracle whether a witness entails a sentence")
 %% (assume "the check module asks an Oracle whether supporting sentences establish a claim's sentence")
 %% (assume "Support::Sentence wraps a Box<Proposition>")
@@ -15,6 +16,8 @@ flowchart TB
   subgraph oracle [" "]
     direction LR
     Oracle{{Oracle}} -->|implemented_by| JevOracle[JevOracle]
+    Oracle -->|implemented_by| CachingOracle[CachingOracle]
+    CachingOracle -->|wraps| Oracle
   end
   Claim -->|judged_by| Oracle
   Oracle -->|judges| Support([Support])

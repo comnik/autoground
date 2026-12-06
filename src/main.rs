@@ -8,7 +8,7 @@ use autoground::check::{self, write_report, BoundWitnesses, DEFAULT_BODY_BYTES};
 use autoground::compiler::{link_parts_with_bindings, Vocabulary};
 use autoground::log::{Log, DEFAULT_TRACE_DIR};
 use autoground::oracle::jev::DEFAULT_RUN_COST_CENTS;
-use autoground::oracle::{JevOracle, Oracle, Usage, UsageRecord};
+use autoground::oracle::{CachingOracle, JevOracle, Oracle, Usage, UsageRecord};
 use autoground::prepare;
 use autoground::report::json as report_json;
 use autoground::report::summary::{print_assumptions, print_file_line, print_run_summary};
@@ -325,8 +325,9 @@ fn check_cmd(
             _ => {}
         }
         let log = Log::create_under(out.unwrap_or_else(|| Path::new(DEFAULT_TRACE_DIR)))?;
-        let mut oracle = JevOracle::from_env(log.clone())?;
-        oracle.set_run_cost_limit_usd(budget_cents as f64 / 100.0);
+        let mut jev = JevOracle::from_env(log.clone())?;
+        jev.set_run_cost_limit_usd(budget_cents as f64 / 100.0);
+        let mut oracle = CachingOracle::new(jev);
         finish_check(
             &src,
             &program,
@@ -563,7 +564,7 @@ fn check_dir(
     }
 
     let log = Log::create_under(out.unwrap_or_else(|| Path::new(DEFAULT_TRACE_DIR)))?;
-    let mut oracle = match JevOracle::from_env(log.clone()) {
+    let mut jev = match JevOracle::from_env(log.clone()) {
         Ok(oracle) => oracle,
         Err(err) => {
             if !json_out {
@@ -572,7 +573,8 @@ fn check_dir(
             return Err(err.into());
         }
     };
-    oracle.set_run_cost_limit_usd(budget_cents as f64 / 100.0);
+    jev.set_run_cost_limit_usd(budget_cents as f64 / 100.0);
+    let mut oracle = CachingOracle::new(jev);
 
     let mut compile_failed = false;
     let mut all_true = true;

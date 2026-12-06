@@ -3,6 +3,7 @@
 //! `check` submits one classification at a time and waits when it needs
 //! the label. Grouping is over the [`State`] the caller passed.
 
+pub mod cache;
 pub(crate) mod image;
 pub mod jev;
 
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use image::Asset;
 
+pub use cache::{CachingOracle, DEFAULT_CACHE_CAPACITY};
 pub use jev::{JevOracle, Transport, UreqTransport};
 
 /// Which System One primitive a [`Classification`] asks.
