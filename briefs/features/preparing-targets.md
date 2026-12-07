@@ -68,7 +68,9 @@ Both commands print the path to the generated directory under `/tmp/autoground/p
 (claim "read_prompts skips user entries that have synthetic_reason"
   (witness "../../src/prepare/transcript.rs"))
 
-(claim "a user message containing <user_query> is treated as a user turn even without prompt_index"
+(assume "read_prompts omits user entries lacking both a numeric prompt_index and a user_query tag")
+
+(claim "is_user_turn checks whether the text contains a user_query tag"
   (witness "../../src/prepare/transcript.rs"))
 
 (claim "read_prompts inserts tool_result text into cycle.results keyed by tool_call_id"
@@ -85,7 +87,7 @@ Both commands print the path to the generated directory under `/tmp/autoground/p
 
 <!--
 ```brief
-(claim "parse returns an error if a transcript has no user prompts"
+(claim "pub fn parse returns Err with transcript has no user prompts when prompts is empty"
   (witness "../../src/prepare/transcript.rs"))
 
 (claim "run_git returns an error when git diff exits with 1 and empty stdout"

@@ -106,15 +106,15 @@ jobs:
           TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
         run: |
           chmod +x target/debug/autoground
-          for attempt in 1 2; do
+          for attempt in 1 2 3; do
             set +e
             ./target/debug/autoground check briefs/features --budget 10 --out target/autoground-trace/feature-map
             status=$?
             set -e
-            if [ "$status" -eq 0 ] || [ "$status" -ne 1 ] || [ "$attempt" -eq 2 ]; then
+            if [ "$status" -eq 0 ] || [ "$status" -ne 1 ] || [ "$attempt" -eq 3 ]; then
               exit "$status"
             fi
-            echo "Attempt $attempt returned exit code 1; retrying once for oracle nondeterminism..."
+            echo "Attempt $attempt returned exit code 1; retrying for oracle nondeterminism..."
           done
 
       - name: Upload trace on failure

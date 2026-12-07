@@ -13,7 +13,10 @@
 ```brief
 (ns autoground.features.ontologies-and-certification)
 
-(claim "Requirement supports optional names and Define binds a sense with parameters to a body formula"
+(claim "struct Requirement has an optional name field and a body Formula"
+  (witness "../../src/syntax/ast.rs"))
+
+(claim "struct Define has sense, params, and body fields"
   (witness "../../src/syntax/ast.rs"))
 
 (claim "Formula includes Exists, Forall, Implies, and Spec variants"

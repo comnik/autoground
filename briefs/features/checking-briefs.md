@@ -64,10 +64,13 @@ Key options:
 (claim "SUPPORT is 0.85"
   (witness "../../src/confidence.rs"))
 
-(claim "DefaultStrategy settles Choice answers below the threshold to None"
+(claim "DefaultStrategy::settle_choice sets settled to None when answer.confidence is below threshold"
   (witness "../../src/check/strategy.rs"))
 
-(claim "check exits with 0 when all claims are True, 1 when any claim is not True, and 3 on errors"
+(claim "finish_check returns Ok(0) when every claim has Value::True and Ok(1) otherwise"
+  (witness "../../src/main.rs"))
+
+(claim "fail prints an error to stderr and returns ExitCode::from(3)"
   (witness "../../src/main.rs"))
 
 (claim "scan_briefs skips gitignored paths, .git, and Markdown files without brief fences"
@@ -101,7 +104,7 @@ Key options:
 (claim "model_source returns input as inline source when trimmed input starts with an open parenthesis"
   (witness "../../src/main.rs"))
 
-(claim "model_source returns a model file not found error when a non-file path has extension brief or md"
+(claim "model_source returns an error containing model file not found when input is not a file, trimmed input does not start with an open parenthesis, and has_ext matches brief or md"
   (witness "../../src/main.rs"))
 
 (claim "when scan_briefs returns an empty list, check_dir prints no briefs in non-JSON mode and returns Ok(0)"

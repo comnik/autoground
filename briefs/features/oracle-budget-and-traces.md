@@ -103,7 +103,7 @@ CLI flags on `autoground check`:
 (claim "check_dir creates a single JevOracle wrapped in CachingOracle for all briefs in the directory"
   (witness "../../src/main.rs"))
 
-(claim "image_headers returns the TypeSafe-Danger-Zone-Images header with value true when requests_images is true"
+(claim "image_headers returns TypeSafe-Danger-Zone-Images set to true when requests_images(body) is true"
   (witness "../../src/oracle/jev.rs"))
 
 (assume "TypeSafe System One API responses are non-deterministic across runs")
