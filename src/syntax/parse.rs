@@ -572,10 +572,6 @@ fn lower_term(xs: &[Sexp]) -> Result<Term, ParseError> {
         return Err(err_at(&xs[2], "`term` reading cannot be empty"));
     }
     reject_backticks(&xs[2], &reading, "readings")?;
-    let holes = hole_names(&reading).map_err(|message| err_at(&xs[2], message))?;
-    if !holes.is_empty() {
-        return Err(err_at(&xs[2], "`term` reading cannot contain `{holes}`"));
-    }
     Ok(Term { name, reading })
 }
 
@@ -1216,12 +1212,11 @@ fn inline_sentence(s: &Sexp) -> Result<Option<(Formula, ClauseSpan)>, ParseError
         return Ok(None);
     };
     reject_backticks(s, template, "readings")?;
-    let holes = hole_names(template).map_err(|message| err_at(s, message))?;
     Ok(Some((
         Formula::Apply {
             reading: Reading::Inline {
                 template: template.clone(),
-                holes,
+                holes: Vec::new(),
             },
             args: Vec::new(),
             at: at_of(s),
@@ -1773,17 +1768,20 @@ mod tests {
     }
 
     #[test]
-    fn parses_term_declarations_and_rejects_holes_or_list_args() {
-        let program =
-            parse("(term MorningStar \"the bright celestial body\")\n(claim (is MorningStar Venus) (witness \"a.md\"))\n")
-                .unwrap();
+    fn parses_term_declarations_and_rejects_list_args() {
+        let program = parse(
+            "(term MorningStar \"the bright celestial body\")\n\
+             (term States \"{Follower, Candidate, Leader}\")\n\
+             (claim \"votedFor[i] in {Nil, j} and {i} is in Quorum\" (witness \"a.md\"))\n\
+             (claim (is MorningStar Venus) (witness \"a.md\"))\n",
+        )
+        .unwrap();
         let terms: Vec<_> = program.terms().collect();
-        assert_eq!(terms.len(), 1);
+        assert_eq!(terms.len(), 2);
         assert_eq!(terms[0].name, "MorningStar");
         assert_eq!(terms[0].reading, "the bright celestial body");
-
-        let with_holes = parse("(term Bad \"a {hole} in a term\")").unwrap_err();
-        assert!(with_holes.message.contains("cannot contain `{holes}`"), "{with_holes}");
+        assert_eq!(terms[1].name, "States");
+        assert_eq!(terms[1].reading, "{Follower, Candidate, Leader}");
 
         for src in [
             "(claim \"c\" (creates R (T)))",

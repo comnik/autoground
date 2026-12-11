@@ -2148,7 +2148,7 @@ fn render_defined_body(
                     }
                 })
                 .collect();
-            apply(template, &values).map_err(|message| CompileError { message })
+            render_reading(template, &values)
         }
         DefinedBody::Not(inner) => {
             let rendered = render_defined_body(inner, params, use_grounded, true)?;
@@ -2390,6 +2390,14 @@ fn resolve(
     }
 }
 
+fn render_reading(template: &str, args: &[String]) -> Result<String, CompileError> {
+    if args.is_empty() {
+        Ok(template.to_string())
+    } else {
+        apply(template, args).map_err(|message| CompileError { message })
+    }
+}
+
 fn resolve_applied_sentence(
     sense_key: Option<&SenseKey>,
     template: &str,
@@ -2399,8 +2407,8 @@ fn resolve_applied_sentence(
 ) -> Result<Proposition, CompileError> {
     let shown_args: Vec<String> = arg_spellings.iter().map(|s| s.shown.clone()).collect();
     let grounded_args: Vec<String> = arg_spellings.iter().map(|s| s.grounded.clone()).collect();
-    let text = apply(template, &shown_args).map_err(|message| CompileError { message })?;
-    let grounded = apply(template, &grounded_args).map_err(|message| CompileError { message })?;
+    let text = render_reading(template, &shown_args)?;
+    let grounded = render_reading(template, &grounded_args)?;
     let sentence = Sentence { text, grounded };
     remember(&mut ctx.expansions, &sentence)?;
 
@@ -2588,8 +2596,8 @@ fn require_raw_sentence_with_key(
     if shown_args.len() != holes.len() {
         return Err(arity_error(&what, &holes, shown_args.len()));
     }
-    let text = apply(&template, &shown_args).map_err(|message| CompileError { message })?;
-    let grounded = apply(&template, &grounded_args).map_err(|message| CompileError { message })?;
+    let text = render_reading(&template, &shown_args)?;
+    let grounded = render_reading(&template, &grounded_args)?;
     let sentence = Sentence { text, grounded };
     remember(&mut ctx.expansions, &sentence)?;
     Ok((sentence, head_key))
@@ -4403,6 +4411,41 @@ mod tests {
         assert_eq!(
             iff_targets[2].text,
             "If c exists and c paid, then out.csv shows that c is active."
+        );
+    }
+
+    #[test]
+    fn literal_braces_pass_in_zero_arg_strings_and_terms() {
+        let src = r#"
+(term States "{Follower, Candidate, Leader}")
+(sense in_set "{x} is in {set}")
+(requirement inv "votedFor[i] in {Nil, j} and {i} is in Quorum")
+(claim "Min({commitIndex[i], lastEntry}) bounds mcommitIndex" (witness "raft.tla"))
+(claim (in_set "state[i]" States) (witness "raft.tla"))
+(certify (inv) (witness "raft.tla"))
+"#;
+        let compiled = compile(&parse(src).unwrap()).unwrap();
+        let Proposition::Claim { sentence, .. } = &compiled.claims[0] else {
+            panic!("expected Claim");
+        };
+        assert_eq!(
+            sentence.grounded,
+            "Min({commitIndex[i], lastEntry}) bounds mcommitIndex"
+        );
+        let Proposition::Claim { sentence, .. } = &compiled.claims[1] else {
+            panic!("expected Claim");
+        };
+        assert_eq!(sentence.text, "state[i] is in States");
+        assert_eq!(
+            sentence.grounded,
+            "state[i] is in {Follower, Candidate, Leader}"
+        );
+        let Proposition::Cert { targets, .. } = &compiled.claims[2] else {
+            panic!("expected Cert");
+        };
+        assert_eq!(
+            targets[0].grounded,
+            "votedFor[i] in {Nil, j} and {i} is in Quorum."
         );
     }
 }

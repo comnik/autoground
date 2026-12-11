@@ -169,6 +169,9 @@ theorems, invariants, or principles. To introduce abbreviations or abstract iden
 Backticks are not allowed in readings or string arguments. Rely on `{role}` braces to
 delineate holes and write code identifiers in plain text — `autoground` reserves backticks
 so it stays in control of how field and role references are formatted for the oracle.
+`{role}` holes are parsed only in `sense` declarations and inline applied templates
+(`("..." arg+)`). Bare string sentences, `term` readings, and string arguments treat
+`{...}` braces as literal text.
 
 ### Claims and Witnesses
 
