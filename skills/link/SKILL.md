@@ -1,6 +1,6 @@
 ---
-name: ground
-description: Establish a verified link between a derived artifact and ground truth. Use when the user runs /ground.
+name: link
+description: Establish a verified link between a derived artifact and ground truth. Use when the user runs /link.
 argument-hint: "[instructions]"
 disable-model-invocation: true
 compatibility: Requires the autoground CLI on PATH (use the setup-autoground skill if missing).

@@ -17,7 +17,7 @@ Unlike formal proof assistants like Lean or Rocq, autoground uses a [system one
 model](https://typesafe.ai/blog/introducing-system-one-models-and-jev) as its proof kernel,
 which has all kinds of wacky implications. The kernel accepts any deductive step that a
 capable LLM can follow *intuitively*, meaning without the use of reasoning tokens. The trust
-boundary shifts: it becomes easier for you to verify assumptions and claims made throghout
+boundary shifts: it becomes easier for you to verify assumptions and claims made throughout
 the proof, but the informal and non-deterministic nature of the approach admits both false
 positives and negatives.
 
@@ -29,21 +29,28 @@ interesting possibilities to explore over time.
 ## Installation prompt
 
 ```
-Please clone https://github.com/comnik/autoground.git and run `make install` from the repo root. This will install the autoground binary itself, along with the `/brief` and `/verify` skills.
+Please install the `autoground` plugin from https://github.com/comnik/autoground (or, if your environment does not support plugins directly, install the skills from its `skills/` directory).
 
-If a [TypeSafe API key](https://console.typesafe.ai/keys) is not available as `TYPESAFE_API_KEY` in the environment, then prompt the user to create one there and export it as `TYPESAFE_API_KEY`. Explain to the user that autoground incurs API usage. By default, all commands are capped at a budget of 1 cent.
+Once installed, follow the `setup-autoground` skill to install the `autoground` CLI binary, configure `TYPESAFE_API_KEY` if it is not already set (explaining that autoground calls the TypeSafe API and caps each run at 1 cent by default), and run its verification check.
 
-Confirm that everything is working, by validating this README via `autoground check README.md` from the repo root.
-
-Conclude by listing the installed skills and offering to the user to try running `autoground check README.md` on their own, just to see it in action once.
+Conclude by briefly listing the installed skills and letting me know we're ready to run `/brief`, `/briefmode`, or `/link`.
 ```
+
+To install the plugin yourself, e.g. in Claude Code:
+```
+/plugin marketplace add comnik/autoground
+/plugin install autoground@autoground
+/setup-autoground
+```
+
+The `setup-autoground` skill will instruct your agent to install (or build) the `autoground`
+binary and work with you to set up your TypeSafe API key.
 
 > [!NOTE]
 > Using autoground requires a [TypeSafe API key](https://console.typesafe.ai/keys) to
 > be available as `TYPESAFE_API_KEY` in your environment. Every use of autoground incurs API
 > usage. By default, all commands are capped at a budget of 1 cent.
->
-> `make install` needs Rust 1.88 or newer (`rustup update`).
+
 
 <!--
 ```brief
@@ -57,29 +64,21 @@ Conclude by listing the installed skills and offering to the user to try running
 ```
 -->
 
-After the installation, run `autoground check README.md` if you want to see autoground in
-action for yourself.
-
-![README Demo](docs/assets/vhs/readme.gif)
-
 
 ## Get started
 
 With the autoground CLI and skills installed, you're all set to build up a grounded mental
-model for any codebase, using the `/brief` skill. Chances are that you are entirely
-unfamiliar with the autoground codebase, so we'll use that as an example.
-
-Start a session in the autoground repository you just cloned and tell your agent what aspect
-of autoground you are trying to build an understanding of:
+model for any codebase, using the `/brief` skill. If you don't have a more specific question
+yet, just start a session and ask
 
 ```
-/brief me on the autoground architecture
+/brief me on the architecture of this codebase.
 ```
 
-What your agent will produce in response to this, most likely doesn't help you much. The
-resulting brief and accompanying diagram will put key concepts next to random function
-names, or include elaborate networks of relationships that describe a secondary mechanism
-like pretty printing of results.
+If you're not familiar with the codebase, then what your agent will produce in response to
+this likely won't help you much. The resulting brief and accompanying prose or diagrams will
+put key concepts next to random function names, or include elaborate networks of
+relationships that describe a secondary mechanism like pretty printing.
 
 This is expected! You didn't have the vocabulary to ask a precise question yet, and so the
 agent is working on behalf of a superposition of possible audiences. Creating a `/brief`
@@ -92,19 +91,41 @@ that is useful to you is an iterative process:
 agents to change the code to match it.
 5. Shift or refine focus, then rinse and repeat.
 
-Here is what that process could look like
+Here is what that process could look like on the autoground codebase itself
 ([YouTube](https://www.youtube.com/watch?v=lJeqCtzWWmo)):
 
 [![Watch the video](/docs/assets/architecture-brief-evolution.gif)](https://www.youtube.com/watch?v=lJeqCtzWWmo)
 
 As boring as it may sound, getting to an accurate mental model requires consistent names and
 precise relationships. Just think of your last whiteboarding session with a human colleague:
-first you agree on how to label the boxes, then you debate every arrow.
+first you agree on how to label the boxes, then you debate every arrow. This
+human-in-the-loop process takes time (and tokens). autoground is meant to increase trust in
+the outcome, by enforcing precise and verifiable claims.
 
-This human-in-the-loop process takes time and burns tokens. autoground is meant to increase
-trust in the outcome, by enforcing precise and verifiable claims. Once created, a brief can
-be re-verified cheaply by running `autoground check`, so you won't have to redo the entire
-exercise anytime someone lands a change to the repository.
+Once created, a brief can be re-verified cheaply via `autoground check`, so you won't have
+to redo the entire exercise anytime someone lands a change to the repository. See for
+example [`briefs/features/`](/briefs/features/README.md), which we run in CI to maintain
+claims about all user-facing behaviour of autoground. Set up your own verifiable feature map
+by running:
+
+```
+/create-grounded-feature-map
+```
+
+The resulting markdown files back up each bit of prose with hidden `brief` code fences.
+
+![Grounded feature map](/docs/assets/grounded-feature-map-light.png)
+
+
+## Skills
+
+**[`/brief`](/skills/brief/SKILL.md) creates grounded explanations.**
+
+**[`/briefmode`](/skills/briefmode/SKILL.md) compiles your agent's judgement into an executable decision framework.**
+
+**[`/link`](/skills/link/SKILL.md) establishes a verified link between a derived artifact and ground truth.**
+
+**[`/create-grounded-feature-map`](/skills/create-grounded-feature-map/SKILL.md) & [`/ground-feature-map`](/skills/ground-feature-map/SKILL.md) create and maintain a verifiable map of your codebase.**
 
 
 ## The `brief` language
@@ -119,7 +140,7 @@ complicated argument into increasingly atomic claims.
 > *"a formal written presentation of an argument that sets forth the main points with
 > supporting precedents and evidence"*
 
-The language grammar and constructs are [explained in the `/brief-language`
+The language grammar and constructs are [explained in the `brief-language`
 skill](/skills/brief-language/SKILL.md).
 
 I suspect you'll rarely deal with the raw syntax without an agent intermediating, but take a
@@ -136,6 +157,11 @@ autoground check briefs/architecture/architecture.brief
 
 Briefs compile to a set of inter-dependent claims, which `check` then validates starting
 from the referenced witnesses.
+
+`check` can also be called on markdown files with `brief` code fences, like the README in
+this repository:
+
+![README Demo](docs/assets/vhs/readme.gif)
 
 At every step in the proof the oracle is provided with the collected support (witnesses or
 other claims) and is asked to judge the proposed conclusion as "supported", "contradicted",
