@@ -13,55 +13,67 @@ What is derived and what is ground truth depends on the context:
 - Codebase as ground truth → documentation or a formal specification as derived.
 - System documentation or requirements (specs, RFCs, transcripts) as ground truth → a TLA+/Lean specification or implementation as derived.
 
-Help the user establish a verified, inspectable link between the derived artifact and the ground truth by producing a `brief` certificate checked with `autoground check`, surfacing any inconsistencies, ambiguities, or modeling abstractions along the way.
+Help the user establish a verified, inspectable link between the derived artifact and the ground truth by producing a `brief` certificate checked with `autoground check`, surfacing any inconsistencies, ambiguities, or modeling abstractions along the way, and verifying that the resulting briefs reliably catch future drift on either side.
 
 ## Workflow
 
-### 1. Frame the boundary and survey both sides
+### 1. Frame the boundary and extract the ground-truth contract blindly
 
-Before writing any `brief` syntax, confirm what is **derived** and what is **ground truth**, and explore both sides broadly enough to inventory the key concepts, rules, transitions, invariants, and obvious gaps or simplifications.
+Before writing any `brief` syntax, confirm what is **derived** and what is **ground truth**.
 
 - **Respect edit boundaries:** never silently modify the ground truth. Unless the user asked you to repair the derived artifact as part of grounding, treat discrepancies as findings to report rather than silently rewriting the artifact to match.
 - **Prepare formatted documentation witnesses cleanly:** `autoground` witnesses plain text and PNG/JPEG images, not raw PDFs. When ground truth is a PDF or multi-column document, extract verbatim plain text preserving column/table reading order (never hand-editing prose) and spot-check key tables, figures, and page boundaries before citing it—garbled tables cause spurious contradictions and clipped lines cause false neutrals. For visual diagrams or complex multi-column tables in a PDF, you can also render individual pages to PNG and cite them as image witnesses.
 - **Choose the right grounding structure:**
   - **Direct grounding (one `.brief` or hidden Markdown `brief` fences):** works well when grounding concise docs in source files, or compact localized pairs via direct or joint witnesses.
-  - **Two-sided grounding via a shared contract/ontology:** strongly preferred when bridging two rich or differently structured artifacts (such as a TLA+/Lean spec and system documentation or source code). State the shared domain rules once (as domain `sense`s, or as single-concern `(requirement ...)` / `(define ...)` forms in a contract/ontology brief—avoid bundling multiple behaviors into one compound requirement), prove them independently from the derived artifact and from the ground truth, and explicitly map artifact symbols to ground-truth concepts plus any modeling abstractions. When strict coverage and assumption auditing matter, use `requirement` / `define` (and optional `(spec ...)`) with `certify` and `autoground check <cert.brief> --against <contract.brief> [--assumptions <allow.brief>]`.
+  - **Two-sided grounding via a blind ground-truth contract (`contract.brief`):** strongly preferred when bridging two rich or differently structured artifacts (such as a TLA+/Lean spec and system documentation or source code). **Do not pre-filter `contract.brief` to the intersection of both sides.** Instead, inspect **only the ground truth first** (or delegate extraction to a blind subagent that reads only the ground-truth files): capture every normative rule, invariant, and boundary as a single-concern `(requirement ...)` (or `(define ...)` / `(spec ...)`) in `contract.brief`, and verify `truth.brief` against it with `autoground check truth.brief --against contract.brief`.
 
-### 2. Draft the grounding brief(s) and run a first check
+### 2. Certify the derived artifact against the contract and classify failures
 
-Translate the correspondence into `.brief` file(s) (refer to `references/language.md` for full syntax) and run `autoground check`.
+Now inspect the derived artifact and attempt to certify every requirement in `contract.brief` from the artifact via `autoground check artifact.brief --against contract.brief` (refer to `references/language.md` for full syntax). Using `--against` mechanically enforces 100% coverage of every ground-truth requirement so discrepancies surface directly as failing `(certify ...)` checks rather than silent omissions.
 
 - **Raise one level of abstraction per join:** keep leaf claims short, atomic, and close to the witness text (one concrete fact per claim), then bridge upward from concrete identifiers or clauses to shared domain statements via intermediate lemmas and `(detail ...)` scopes. Avoid asking the System 1 oracle to verify a big semantic leap between prose and formal syntax in a single hop.
-- **Treat failures as findings, not puzzles to game:** when a claim fails `autoground check`, re-read both sides and classify the cause:
-  - **Inconsistency or bug in the derived artifact:** the artifact contradicts ground truth or violates a stated invariant—surface it clearly (and note whether it affects core safety or auxiliary invariants) rather than massaging wording to pass.
-  - **Ground-truth ambiguity, gap, or underspecification:** the source is underspecified or inconsistent (common when formalizing prose documentation into TLA+ or Lean, where the formal spec often makes implicit rules or base cases explicit)—surface it clearly and record any chosen interpretation as an explicit `(assume ...)`.
-  - **Intentional modeling relaxation or scope cut:** the derived artifact deliberately weakens, refines, or omits a detail (e.g. weaker self-messaging, split atomic steps, unit costs, omitting liveness)—record the abstraction boundary explicitly as an `(assume ...)`.
+- **Treat failures as findings, not puzzles to game:** `autoground` only proves that the two sides disagree—attributing which side has the bug requires evidence (internal self-contradiction, cross-doc agreement, or explicit design notes), never assuming the formal spec is automatically right. Classify each failure cleanly:
+  - **Bug or invariant violation in the derived artifact:** the artifact contradicts an internally consistent ground truth—leave the requirement flagged/failing and report clearly (noting whether it affects core safety or auxiliary invariants) rather than deleting the requirement from `contract.brief` or massaging wording to pass.
+  - **Bug, ambiguity, or underspecification in ground truth:** the ground truth contradicts itself (e.g. a broken doc example or inconsistent prose) or leaves a case unspecified—cite the concrete evidence and record any chosen interpretation as an explicit `(assume ...)`.
+  - **Accepted intentional modeling relaxation or scope cut:** the derived artifact deliberately weakens, refines, or omits a detail (e.g. weaker self-messaging, split atomic steps, omitted diagnostics or liveness)—keep the requirement visible rather than silently dropping it, recording the waiver explicitly (e.g. via a human-reviewable `--assumptions waivers.brief` allowlist or explicit divergence note in `correspondence.brief`).
   - **Logical leap too big for System 1:** decompose into smaller atomic claims combined with `and`, `or`, `not`, `implies`, or `(detail ...)`.
-- **Keep the first pass bounded (1–2 runs):** fix real factual errors and missing witnesses first; leave borderline near-misses to settle after completeness pressure-testing.
+- **Keep the first pass bounded (1–2 runs):** fix real factual errors and missing witnesses first; leave borderline near-misses to settle after completeness auditing.
 
-### 3. Pressure-test completeness in both directions, then finalize
+### 3. Audit the reverse direction (Artifact → Ground Truth) and completeness
 
-`autoground check` verifies soundness (what you claimed holds), not completeness (what you left out). Treat your brief(s) as a checklist to audit bidirectionally before polishing to 100% green:
+`autoground check` verifies soundness (what you claimed holds), not completeness (what you left out). Even with a blind ground-truth `contract.brief` covering *Ground Truth → Artifact*, audit both directions before finalizing:
 
-- **Artifact → ground truth (no ungrounded axioms):** does every non-trivial definition, axiom, transition, guard, invariant, or parameter in the derived artifact trace back to ground truth—or to an explicit modeling `(assume ...)`?
-- **Ground truth → artifact (no silently dropped rules):** are there documented rules, edge cases, exceptions, failure modes, or invariants in the ground truth that the derived artifact omitted without acknowledging?
+- **Artifact → ground truth (no ungrounded axioms or silent liberalizations):** does every non-trivial definition, axiom, transition, guard, invariant, or parameter in the derived artifact trace back to ground truth—or to an explicit modeling `(assume ...)`? Record symbol-to-concept mappings, extra fields/liberalizations, proof-only variables, and ground-truth underspecifications clarified by the artifact in `correspondence.brief`.
+- **Ground truth → artifact (second pass for missed rules):** check whether any documented rules, edge cases, failure modes, or invariants in the ground truth were missed during Step 1 extraction.
 - **Terminology drift:** does the derived artifact reuse a ground-truth name with subtly different semantics, or rename/split a concept without calling it out?
 
-When the scope spans multiple files or sections, spawn focused read-only research subagents in parallel and hand each one a specific slice to challenge (for example, one auditing artifact → ground truth for baked-in assumptions, another auditing ground truth → artifact for dropped requirements or edge cases).
+When the scope spans multiple files or sections, spawn focused read-only research subagents in parallel and hand each one a specific slice to challenge (one auditing artifact → ground truth, another auditing ground truth → artifact).
 
-Fold newly discovered facts, gaps, or abstractions into the brief(s) and run a final `autoground check` (at most 1–2 quick decomposition passes; pass `--budget <cents>` if a multi-file check legitimately exceeds the 1-cent default cap):
+Fold newly discovered facts, gaps, or abstractions into the brief(s) and re-run `autoground check` (at most 1–2 quick decomposition passes; pass `--budget <cents>` if a multi-file check legitimately exceeds the 1-cent default cap):
 
-- **No silent weakening:** every substantive correspondence you claim in your summary must either pass `autoground check` or be explicitly recorded as an `(assume ...)`. Never quietly delete a failing claim while leaving the unverified link standing.
+- **No silent weakening:** every substantive correspondence you claim in your summary must either pass `autoground check` or be explicitly recorded as an `(assume ...)`. Never quietly delete a failing requirement or claim while leaving the unverified link standing.
 - **Know what belongs in `(assume ...)`:** intentional modeling abstractions, explicit resolutions of ambiguous ground truth, external formal-tool verdicts (e.g. *"TLC verified invariants X and Y"* or *"Lean type-checked theorem Z"*—let formal tools verify formal properties while `autoground` verifies faithfulness to ground truth), repo-wide absence claims (*"no other callers/sections"*), or out-of-repo dependencies. Never assume the conclusion or restate a `certify` obligation verbatim as an `(assume ...)`.
 
-### 4. Present the grounding report and certificate
+### 4. Adversarial drift-injection testing
+
+A brief that passes on the clean pair can still be vacuous or overly loose. Before handing off, verify that the briefs actually catch future drift on **both** sides:
+
+- **Mutate isolated temporary copies only:** copy the relevant brief(s) and witness file(s) into a temporary directory (e.g. `/tmp`)—never leave mutations in the user's repository or ground truth.
+- **Induce 2–4 subtle, realistic semantic drifts** across both sides (not trivial syntax breaks):
+  - *Derived artifact (e.g. TLA+/Lean/code):* flip a boundary condition (`>=` → `>`), drop a guard (e.g. remove a term check or `forbid` precedence check), drop a persisted field on restart, or invert a condition.
+  - *Ground truth (e.g. docs/RFC/code):* subtly alter a normative rule in prose (invert precedence, change an initial value, drop a precondition, or weaken an invariant).
+- **Verify fail-closed behavior:** run `autoground check` on each mutated copy and confirm the targeted claim flips from `✓` to `✗` or `?`.
+- **Tighten vacuous claims:** if a subtle semantic mutation still passes `✓`, your brief is too loose or missing a constraint—tighten the leaf claims or `contract.brief` requirement, re-verify both the clean pair and the mutant, and remove the temporary directory when done.
+
+### 5. Present the grounding report and certificate
 
 Present a concise report in chat (or in whatever format best fits the user's request), including:
 
 - **The brief path(s) and exact re-check command** (including `--against`, `--assumptions`, or `--budget` if used) so the user can inspect the certificate and re-verify as either side evolves.
 - **Correspondence & terminology:** what was grounded, how key artifact symbols map to ground-truth concepts, and any conceptual `(term ...)`s introduced for disambiguation (skip pure brief-internal shorthands).
-- **What verification caught:** classify findings clearly into (a) bugs or invariant violations in the derived artifact, (b) ground-truth ambiguities or underspecifications clarified by the artifact, (c) intentional modeling relaxations or scope cuts, and (d) any claims that remained at the confidence boundary and could not be verified.
+- **What verification caught:** classify findings clearly into (a) bugs or invariant violations in the derived artifact, (b) ground-truth bugs, ambiguities, or underspecifications (citing evidence for why attribution points to ground truth), (c) intentional modeling relaxations or scope cuts, and (d) any claims that remained at the confidence boundary and could not be verified.
 - **Assumptions & abstraction boundaries:** every `(assume ...)` used—especially modeling simplifications, chosen interpretations of ambiguous docs, and formal-tool boundaries.
+- **Adversarial drift-test results:** the subtle mutations injected on each side, whether the brief caught them (failed closed), and any vacuous claims tightened as a result.
 
 ## Guidelines for writing an effective brief
 
