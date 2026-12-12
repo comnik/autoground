@@ -3,7 +3,7 @@ name: verify
 description: Turn the user's instructions into a rigorous validated argument.
 argument-hint: "[instructions]"
 disable-model-invocation: true
-compatibility: Requires the autoground CLI on PATH.
+compatibility: Requires the autoground CLI on PATH (use the setup-autoground skill if missing).
 license: MIT
 ---
 
@@ -19,7 +19,7 @@ Remember, the goal is not to outsmart the proof system, but to get to a more pre
 
 ## Guidelines for writing an effective brief
 
-Refer to the `references/` directory for documentation of the brief language.
+Refer to the `brief-language` skill for documentation of the brief language.
 
 Pay special attention about the assumptions being made. Explicitly state each assumption you identify via an `assume` declaration. Assumptions are accepted as given, so the soundness of the entire argument hinges on their validity.
 

@@ -66,8 +66,9 @@ Peeking at the underlying `arroyo-storevalue.brief`, we see the relevant names d
 ```
 
 There is no identifier for the absence of a value in the code, so Opus introduced
-`NoStoreValue` as a term (refer to the [language docs](/docs/brief/language.md) to
-learn more). Opus calls this out explicitly in its response:
+`NoStoreValue` as a term (refer to the [brief language
+skill](/skills/brief-language/SKILL.md) to learn more). Opus calls this out explicitly in
+its response:
 
 > One point of terminology first. A StoreValue itself never changes state: it’s an immutable
 > struct with v, validity, deps and dep_values. What has a state machine is a key’s binding

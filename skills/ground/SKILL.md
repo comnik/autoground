@@ -3,7 +3,7 @@ name: ground
 description: Establish a verified link between a derived artifact and ground truth. Use when the user runs /ground.
 argument-hint: "[instructions]"
 disable-model-invocation: true
-compatibility: Requires the autoground CLI on PATH.
+compatibility: Requires the autoground CLI on PATH (use the setup-autoground skill if missing).
 license: MIT
 ---
 
@@ -31,7 +31,7 @@ Before writing any `brief` syntax, confirm what is **derived** and what is **gro
 
 ### 2. Certify the derived artifact against the contract and classify failures
 
-Now inspect the derived artifact and attempt to certify every requirement in `contract.brief` from the artifact via `autoground check artifact.brief --against contract.brief` (refer to `references/language.md` for full syntax). Using `--against` mechanically enforces 100% coverage of every ground-truth requirement so discrepancies surface directly as failing `(certify ...)` checks rather than silent omissions.
+Now inspect the derived artifact and attempt to certify every requirement in `contract.brief` from the artifact via `autoground check artifact.brief --against contract.brief` (refer to the `brief-language` skill for full syntax). Using `--against` mechanically enforces 100% coverage of every ground-truth requirement so discrepancies surface directly as failing `(certify ...)` checks rather than silent omissions.
 
 - **Raise one level of abstraction per join:** keep leaf claims short, atomic, and close to the witness text (one concrete fact per claim), then bridge upward from concrete identifiers or clauses to shared domain statements via intermediate lemmas (`(sense ...)` / `(define ...)` / `(detail ...)`). Jumping directly from raw formal syntax to abstract English in a single hop is the main cause of spurious `unknown` misses.
 - **Treat failures as findings, not puzzles to game:** `autoground` only proves that the two sides disagree—attributing which side has the bug requires evidence (internal self-contradiction, cross-doc agreement, or explicit design notes), never assuming the formal spec is automatically right. Classify each failure cleanly:
@@ -79,7 +79,7 @@ Present a concise report in chat (or in whatever format best fits the user's req
 
 ## Guidelines for writing an effective brief
 
-Refer to `references/language.md` for full `brief` grammar and constructs.
+Refer to the `brief-language` skill for full `brief` grammar and constructs.
 
 - **Consistent terminology (`name` vs. `term` vs. `sense`):**
   - Use `(name ...)` for real identifiers that appear in the artifact or ground truth, and prove what they mean in separate grounded claims. Avoid unused `(name ...)` declarations.

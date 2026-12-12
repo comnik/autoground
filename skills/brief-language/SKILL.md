@@ -1,3 +1,10 @@
+---
+name: brief-language
+description: Reference for the autoground brief language (*.brief files and fenced brief blocks in Markdown) and the autoground check CLI. Use whenever reading, writing, editing, or checking .brief files, Markdown files containing brief fences, or running autoground check.
+user-invocable: false
+license: MIT
+---
+
 ## The `brief` language
 
 Informal proof is a dynamic process where proof author and verifier iteratively align their
@@ -402,6 +409,8 @@ closed to `Unknown`.
 ```
 
 ## Running `autoground check`
+
+If `autoground` is not on `PATH` or `TYPESAFE_API_KEY` is not set, follow the `setup-autoground` skill first.
 
 - `autoground check <brief> [file]` — checks a `.brief`, `.md`, or directory.
 - `--bind KEY=VALUE` — binds a `(name $KEY)` parameter or `$KEY` witness (repeatable; overrides

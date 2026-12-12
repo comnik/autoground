@@ -25,9 +25,6 @@ We think that once the [uneasy feeling
 passes](https://en.wikipedia.org/wiki/Proofs_and_Refutations), this opens up some
 interesting possibilities to explore over time.
 
-> [!WARNING]
-> *autoground is little more than an experiment at this point.*
-
 
 ## Installation prompt
 
@@ -122,8 +119,8 @@ complicated argument into increasingly atomic claims.
 > *"a formal written presentation of an argument that sets forth the main points with
 > supporting precedents and evidence"*
 
-The language grammar and constructs are [explained in the docs](/docs/brief/language.md),
-which are also included in the installed skills.
+The language grammar and constructs are [explained in the `/brief-language`
+skill](/skills/brief-language/SKILL.md).
 
 I suspect you'll rarely deal with the raw syntax without an agent intermediating, but take a
 look at the autoground [architecture brief](/briefs/architecture/architecture.brief) if you

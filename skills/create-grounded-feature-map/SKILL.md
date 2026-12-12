@@ -3,7 +3,7 @@ name: create-grounded-feature-map
 description: Create a grounded, multi-file feature map of a codebase using Markdown with hidden brief fences verified by autoground check. Use when the user runs /create-grounded-feature-map.
 argument-hint: "[path or scope]"
 disable-model-invocation: true
-compatibility: Requires the autoground CLI on PATH.
+compatibility: Requires the autoground CLI on PATH (use the setup-autoground skill if missing).
 license: MIT
 ---
 
@@ -66,7 +66,7 @@ Embed hidden `brief` fences directly beneath the sections they ground, wrapping 
 
 ### Grounding guidelines
 
-Refer to `references/language.md` for full `brief` syntax.
+Refer to the `brief-language` skill for full `brief` syntax.
 
 - **One program per `.md` file:** `autoground check` concatenates every ```` ```brief ```` fence in a Markdown file in document order. If a file uses `(ns ...)` or `(:require ...)`, put it once at the top of the **first** `brief` fence in that file.
 - **Relative witness paths:** every `(witness "...")` path resolves relative to that `.md` file's own directory (for example, `../../src/...` from `briefs/features/<feature>.md`).

@@ -2,18 +2,13 @@
 # Install skills/*/ into each detected coding agent's skills directory.
 #
 # Usage:
-#   ./install.sh            copy each skill; references/ is a copy of docs/brief
+#   ./install.sh            copy each skill into detected agents
 #   ./install.sh --all      also install for agents that are not detected
 #   ./install.sh --dry-run  print the actions without writing
-#
-# In this repo, skills/*/references is a link to docs/brief. The installed skill gets
-# its own copy of those files, so it keeps working after this checkout moves.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS_DIR="$ROOT/skills"
-BRIEF_DOCS="$ROOT/docs/brief"
-BRIEF_LINK="../../docs/brief"
 
 ALL=0
 DRY=0
@@ -23,8 +18,7 @@ usage() {
 Usage: ./install.sh [--all] [--dry-run]
 
 Copy each skills/<name>/ directory that contains a SKILL.md into the skills
-directory of every detected agent. references/ is a copy of docs/brief.
-Re-run after editing a skill or docs/brief.
+directory of every detected agent. Re-run after editing a skill.
 EOF
 }
 
@@ -85,99 +79,18 @@ for name in "${skills[@]}"; do
   fi
 done
 
-for name in brief verify; do
-  if [ ! -f "$SKILLS_DIR/$name/SKILL.md" ]; then
-    echo "Warning: skills/$name/SKILL.md is missing." >&2
-  fi
-done
-
-# True when this skill's references/ is the shared docs/brief link.
-references_are_shared() { # $1 skill directory
-  if [ -L "$1/references" ] && [ "$(readlink "$1/references")" = "$BRIEF_LINK" ]; then
-    return 0
-  fi
-  return 1
-}
-
-# skills share docs/brief unless references/ is already something else.
-shares_brief_docs() { # $1 skill name, $2 skill directory
-  case "$1" in
-    brief|verify|ground) ;;
-    *)
-      if references_are_shared "$2"; then
-        return 0
-      fi
-      return 1
-      ;;
-  esac
-  if [ ! -d "$BRIEF_DOCS" ]; then
-    return 1
-  fi
-  if [ -e "$2/references" ] || [ -L "$2/references" ]; then
-    if references_are_shared "$2"; then
-      return 0
-    fi
-    return 1
-  fi
-  return 0
-}
-
-ensure_shared_brief() { # $1 skill name
-  local dir="$SKILLS_DIR/$1"
-  [ -f "$dir/SKILL.md" ] || return 0
-  if [ ! -d "$BRIEF_DOCS" ]; then
-    echo "Warning: docs/brief is missing, so skills/$1 cannot share it." >&2
-    return 0
-  fi
-  if references_are_shared "$dir"; then
-    return 0
-  fi
-  if [ -e "$dir/references" ] || [ -L "$dir/references" ]; then
-    echo "Warning: skills/$1/references is not a link to docs/brief; left it in place." >&2
-    return 0
-  fi
-  if [ "$DRY" = 1 ]; then
-    echo "link skills/$1/references -> $BRIEF_LINK"
-    return 0
-  fi
-  ln -s "$BRIEF_LINK" "$dir/references"
-}
-
-for name in brief verify ground; do
-  ensure_shared_brief "$name"
-done
-
 place() { # $1 dest root, $2 skill name
   local src="$SKILLS_DIR/$2"
   local dest="$1/$2"
-  local share=1
-  if ! shares_brief_docs "$2" "$src"; then
-    share=0
-  fi
 
   if [ "$DRY" = 1 ]; then
     echo "copy $src -> $dest"
-    if [ "$share" = 1 ]; then
-      echo "copy $BRIEF_DOCS -> $dest/references"
-    fi
     return
   fi
 
   mkdir -p "$1"
-  if [ -L "$dest" ]; then
-    rm "$dest"
-  fi
-  # A real references/ directory would make cp keep the source symlink out.
-  if [ "$share" = 1 ]; then
-    rm -rf "$dest/references"
-  fi
-  mkdir -p "$dest"
-  cp -R "$src/." "$dest/"
-  if [ "$share" = 1 ]; then
-    rm -rf "$dest/references"
-    mkdir -p "$dest/references"
-    cp -R "$BRIEF_DOCS/." "$dest/references/"
-  fi
+  rm -rf "$dest"
+  cp -R "$src" "$dest"
 }
 
 INSTALLED=()
@@ -233,6 +146,5 @@ echo
 if [ "$DRY" = 1 ]; then
   echo "Dry run. Nothing written."
 else
-  echo "Copied. Re-run ./install.sh after editing a skill or docs/brief."
-  echo "references/ is a copy of docs/brief."
+  echo "Copied. Re-run ./install.sh after editing a skill."
 fi

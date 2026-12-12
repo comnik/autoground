@@ -3,7 +3,7 @@ name: briefmode
 description: Compile a judgment or decision task into an executable decision framework calibrated on examples. Use when the user runs /briefmode.
 argument-hint: "[decision problem or task]"
 disable-model-invocation: true
-compatibility: Requires the autoground CLI on PATH.
+compatibility: Requires the autoground CLI on PATH (use the setup-autoground skill if missing).
 license: MIT
 ---
 
@@ -59,7 +59,7 @@ Never tune a framework on passing examples alone—a vacuous brief or broken col
 
 #### Layered decision briefs (`*.brief`)
 
-Refer to `references/language.md` for the full `brief` language grammar and constructs.
+Refer to the `brief-language` skill for the full `brief` language grammar and constructs.
 
 - **Consistent terminology (`name` vs. `term` vs. `sense`):**
   - Use `(name ...)` for real identifiers grounded in the codebase or witnesses, and `(name $foo)` for top-level runtime parameters.

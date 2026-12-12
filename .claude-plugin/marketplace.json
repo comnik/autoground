@@ -1,0 +1,22 @@
+{
+  "name": "autoground",
+  "owner": {
+    "name": "comnik"
+  },
+  "plugins": [
+    {
+      "name": "autoground",
+      "description": "Informal proof assistant skills for grounding explanations, specifications, feature maps, and executable decision frameworks with autoground.",
+      "version": "0.4.1",
+      "source": "./",
+      "license": "MIT",
+      "keywords": [
+        "autoground",
+        "brief",
+        "briefmode",
+        "verification",
+        "grounding"
+      ]
+    }
+  ]
+}

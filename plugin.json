@@ -1,0 +1,10 @@
+{
+  "name": "autoground",
+  "displayName": "Autoground",
+  "description": "Informal proof assistant skills for grounding explanations, specifications, feature maps, and executable decision frameworks with autoground.",
+  "suggestedPrompts": [
+    "/brief me on this codebase's architecture",
+    "/briefmode compile a decision framework for this workflow",
+    "/setup-autoground"
+  ]
+}

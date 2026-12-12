@@ -3,7 +3,7 @@ name: brief
 description: Build and verify a grounded explanation or conceptual model of any aspect of a codebase the user is interested in. Use when the user runs /brief.
 argument-hint: "[instructions]"
 disable-model-invocation: true
-compatibility: Requires the autoground CLI on PATH.
+compatibility: Requires the autoground CLI on PATH (use the setup-autoground skill if missing).
 license: MIT
 ---
 
@@ -21,7 +21,7 @@ Draft your explanation in natural language first. Prioritize clarity, conceptual
 
 ### 2. Distill into a `brief` and run a first check
 
-Translate the substantive claims from your draft into a `.brief` file (refer to `references/` for documentation of the brief language) and run `autoground check`.
+Translate the substantive claims from your draft into a `.brief` file (refer to the `brief-language` skill for documentation of the brief language) and run `autoground check`.
 
 - **Keep claims short and atomic:** aim for one concrete fact per claim rather than multi-clause paragraphs—long compound claims sit near the judge's confidence boundary and become flaky.
 - **Treat failures as findings:** when a drafted claim fails `autoground check`, re-read the code and check your own assumptions. If the draft was imprecise or wrong, fix both the brief and your explanation. If the user's prompt contained a false premise, report that misalignment explicitly.
@@ -53,7 +53,7 @@ Include:
 
 ## Guidelines for writing an effective brief
 
-Refer to `references/` for documentation of the brief language.
+Refer to the `brief-language` skill for documentation of the brief language.
 
 - **Consistent terminology (`name` vs. `term` vs. `sense`):** aligning mental models requires using the same name for things that relate in the same way.
   - Use `(name ...)` for identifiers that actually appear in the codebase, and prove what they do in separate grounded claims.

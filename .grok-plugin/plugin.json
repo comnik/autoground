@@ -1,0 +1,22 @@
+{
+  "name": "autoground",
+  "version": "0.4.1",
+  "description": "Informal proof assistant skills for grounding explanations, specifications, feature maps, and executable decision frameworks with autoground.",
+  "author": {
+    "name": "comnik",
+    "url": "https://github.com/comnik/autoground"
+  },
+  "homepage": "https://github.com/comnik/autoground",
+  "repository": "https://github.com/comnik/autoground",
+  "license": "MIT",
+  "keywords": [
+    "autoground",
+    "brief",
+    "briefmode",
+    "verification",
+    "grounding"
+  ],
+  "skills": [
+    "skills/"
+  ]
+}

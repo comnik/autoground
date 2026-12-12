@@ -3,7 +3,7 @@ name: ground-feature-map
 description: Re-ground and maintain a feature map against the current codebase using autoground check, fixing drifted docs, retrofitting ungrounded feature files, and catching missing features. Use when the user runs /ground-feature-map.
 argument-hint: "[map-dir]"
 disable-model-invocation: true
-compatibility: Requires the autoground CLI on PATH.
+compatibility: Requires the autoground CLI on PATH (use the setup-autoground skill if missing).
 license: MIT
 ---
 
@@ -52,7 +52,7 @@ Raise `--budget` if the map is large (directory checks share one budget cap). Fr
 
 ### 3. Repair drift and retrofit ungrounded files
 
-Refer to `references/language.md` for `brief` syntax.
+Refer to the `brief-language` skill for `brief` syntax.
 
 - **For each failing file:** inspect the failing claims and their cited source witnesses (check recent `git log` on those files if needed to tell intentional changes from regressions).
   - If the behavior intentionally changed (**map drift**): update both the Markdown prose and the hidden `brief` fences so they agree with the current code.
