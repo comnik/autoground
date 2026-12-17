@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 440" width="880" height="440" role="img" aria-label="ACCURACY BY SUITE &amp; CAPABILITY SLICE">
+  <rect x="0" y="0" width="880" height="440" fill="#FEFEFE"/>
+  <!-- Hard offset shadow -->
+  <rect x="11" y="11" width="864" height="424" fill="#1E1E1E"/>
+  <!-- Main window body -->
+  <rect x="6" y="6" width="864" height="424" fill="#FFFFFF" stroke="#1E1E1E" stroke-width="1.5"/>
+  <!-- Titlebar -->
+  <rect x="6" y="6" width="864" height="28" fill="#1E1E1E"/>
+  <rect x="18" y="15" width="10" height="10" fill="#F386A1"/>
+  <rect x="33" y="15" width="10" height="10" fill="#E551BA"/>
+  <rect x="48" y="15" width="10" height="10" fill="#03AA5C"/>
+  <text x="70" y="24.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.4" fill="#FEFEFE">ACCURACY BY SUITE &amp; CAPABILITY SLICE</text>
+  <text x="856" y="25" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#DEDEDE">3 REPEATS · BAR=0.85</text>
+  <!-- Subtitle -->
+  <text x="26" y="58" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#71717A">3-repeat majority accuracy (%) at settlement bar 0.85  ·  autoground oracle QA</text>
+  
+  <g transform="translate(604, 46)">
+    <rect x="0" y="0" width="12" height="12" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+    <text x="18" y="10.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1E1E1E">jev-1.14.0</text>
+    <rect x="112" y="0" width="12" height="12" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+    <text x="130" y="10.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1E1E1E">jev-1.16.0</text>
+  </g>
+  <line x1="68" y1="348.0" x2="846" y2="348.0" stroke="#1E1E1E" stroke-width="1.5"/>
+  <text x="58" y="352.0" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">0%</text>
+  <line x1="68" y1="287.0" x2="846" y2="287.0" stroke="#E5E0E4" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="58" y="291.0" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">25%</text>
+  <line x1="68" y1="226.0" x2="846" y2="226.0" stroke="#E5E0E4" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="58" y="230.0" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">50%</text>
+  <line x1="68" y1="165.0" x2="846" y2="165.0" stroke="#E5E0E4" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="58" y="169.0" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">75%</text>
+  <line x1="68" y1="104.0" x2="846" y2="104.0" stroke="#E5E0E4" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="58" y="108.0" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">100%</text>
+  <line x1="68" y1="98" x2="68" y2="348" stroke="#1E1E1E" stroke-width="1.5"/>
+  <rect x="85.6" y="139.1" width="28" height="208.9" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="119.6" y="117.7" width="28" height="230.3" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="99.6" y="133.1" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">85.6</text>
+  <text x="133.6" y="111.7" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1E1E1E">94.4</text>
+  <text x="116.6" y="366" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#1E1E1E">Main Suite</text>
+  <text x="116.6" y="381" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">(n=195)</text>
+  <rect x="92.6" y="389" width="48" height="17" fill="#ECFDF5" stroke="#03AA5C" stroke-width="1"/>
+  <text x="116.6" y="401" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" fill="#047857">+8.7</text>
+  <rect x="182.9" y="176.7" width="28" height="171.3" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="216.9" y="129.9" width="28" height="218.1" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="196.9" y="170.7" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">70.2</text>
+  <text x="230.9" y="123.9" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1E1E1E">89.4</text>
+  <text x="213.9" y="366" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#1E1E1E">Adversarial</text>
+  <text x="213.9" y="381" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">(n=47)</text>
+  <rect x="189.9" y="389" width="48" height="17" fill="#ECFDF5" stroke="#03AA5C" stroke-width="1"/>
+  <text x="213.9" y="401" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" fill="#047857">+19.2</text>
+  <rect x="280.1" y="213.3" width="28" height="134.7" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="314.1" y="112.3" width="28" height="235.7" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="294.1" y="207.3" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">55.2</text>
+  <text x="328.1" y="106.3" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1E1E1E">96.6</text>
+  <text x="311.1" y="366" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#1E1E1E">Regressions</text>
+  <text x="311.1" y="381" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">(n=29)</text>
+  <rect x="287.1" y="389" width="48" height="17" fill="#ECFDF5" stroke="#03AA5C" stroke-width="1"/>
+  <text x="311.1" y="401" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" fill="#047857">+41.4</text>
+  <rect x="377.4" y="307.3" width="28" height="40.7" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="411.4" y="104.0" width="28" height="244.0" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="391.4" y="301.3" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">16.7</text>
+  <text x="425.4" y="98.0" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1E1E1E">100.0</text>
+  <text x="408.4" y="366" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#1E1E1E">Arithmetic</text>
+  <text x="408.4" y="381" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">(n=6)</text>
+  <rect x="384.4" y="389" width="48" height="17" fill="#ECFDF5" stroke="#03AA5C" stroke-width="1"/>
+  <text x="408.4" y="401" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" fill="#047857">+83.3</text>
+  <rect x="474.6" y="250.4" width="28" height="97.6" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="508.6" y="152.8" width="28" height="195.2" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="488.6" y="244.4" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">40.0</text>
+  <text x="522.6" y="146.8" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1E1E1E">80.0</text>
+  <text x="505.6" y="366" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#1E1E1E">Role-Swap</text>
+  <text x="505.6" y="381" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">(n=10)</text>
+  <rect x="481.6" y="389" width="48" height="17" fill="#ECFDF5" stroke="#03AA5C" stroke-width="1"/>
+  <text x="505.6" y="401" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" fill="#047857">+40.0</text>
+  <rect x="571.9" y="250.4" width="28" height="97.6" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="605.9" y="104.0" width="28" height="244.0" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="585.9" y="244.4" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">40.0</text>
+  <text x="619.9" y="98.0" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1E1E1E">100.0</text>
+  <text x="602.9" y="366" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#1E1E1E">Large-File</text>
+  <text x="602.9" y="381" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">(n=5)</text>
+  <rect x="578.9" y="389" width="48" height="17" fill="#ECFDF5" stroke="#03AA5C" stroke-width="1"/>
+  <text x="602.9" y="401" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" fill="#047857">+60.0</text>
+  <rect x="669.1" y="185.3" width="28" height="162.7" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="703.1" y="144.7" width="28" height="203.3" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="683.1" y="179.3" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">66.7</text>
+  <text x="717.1" y="138.7" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1E1E1E">83.3</text>
+  <text x="700.1" y="366" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#1E1E1E">Joint</text>
+  <text x="700.1" y="381" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">(n=18)</text>
+  <rect x="676.1" y="389" width="48" height="17" fill="#ECFDF5" stroke="#03AA5C" stroke-width="1"/>
+  <text x="700.1" y="401" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" fill="#047857">+16.7</text>
+  <rect x="766.4" y="124.7" width="28" height="223.3" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="800.4" y="104.0" width="28" height="244.0" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="780.4" y="118.7" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">91.5</text>
+  <text x="814.4" y="98.0" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1E1E1E">100.0</text>
+  <text x="797.4" y="366" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" fill="#1E1E1E">Repo</text>
+  <text x="797.4" y="381" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#71717A">(n=47)</text>
+  <rect x="773.4" y="389" width="48" height="17" fill="#ECFDF5" stroke="#03AA5C" stroke-width="1"/>
+  <text x="797.4" y="401" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="700" fill="#047857">+8.5</text>
+</svg>

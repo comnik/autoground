@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 430" width="860" height="430" role="img" aria-label="CONFIDENCE POLARIZATION (NON-NEUTRAL RAW CALLS)">
+  <rect x="0" y="0" width="860" height="430" fill="#FEFEFE"/>
+  <!-- Hard offset shadow -->
+  <rect x="11" y="11" width="844" height="414" fill="#1E1E1E"/>
+  <!-- Main window body -->
+  <rect x="6" y="6" width="844" height="414" fill="#FFFFFF" stroke="#1E1E1E" stroke-width="1.5"/>
+  <!-- Titlebar -->
+  <rect x="6" y="6" width="844" height="28" fill="#1E1E1E"/>
+  <rect x="18" y="15" width="10" height="10" fill="#F386A1"/>
+  <rect x="33" y="15" width="10" height="10" fill="#E551BA"/>
+  <rect x="48" y="15" width="10" height="10" fill="#03AA5C"/>
+  <text x="70" y="24.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.4" fill="#FEFEFE">CONFIDENCE POLARIZATION (NON-NEUTRAL RAW CALLS)</text>
+  <text x="836" y="25" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#DEDEDE">BRIER 0.147 → 0.098</text>
+  <!-- Subtitle -->
+  <text x="26" y="58" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#71717A">Collapse of the uncertain middle band into crisp high-precision decisions</text>
+  
+  <g transform="translate(584, 46)">
+    <rect x="0" y="0" width="12" height="12" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+    <text x="18" y="10.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1E1E1E">jev-1.14.0</text>
+    <rect x="112" y="0" width="12" height="12" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+    <text x="130" y="10.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1E1E1E">jev-1.16.0</text>
+  </g>
+  <rect x="227.2" y="104" width="437.6" height="212" fill="#F5F0F3" stroke="#E5E0E4" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="446.0" y="123" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#71717A">UNCERTAIN MIDDLE BAND: 53 → 24 PROBES</text>
+  <line x1="68" y1="316.0" x2="824" y2="316.0" stroke="#1E1E1E" stroke-width="1.5"/>
+  <text x="58" y="320.0" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">0</text>
+  <line x1="68" y1="263.0" x2="824" y2="263.0" stroke="#E5E0E4" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="58" y="267.0" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">40</text>
+  <line x1="68" y1="210.0" x2="824" y2="210.0" stroke="#E5E0E4" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="58" y="214.0" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">80</text>
+  <line x1="68" y1="157.0" x2="824" y2="157.0" stroke="#E5E0E4" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="58" y="161.0" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">120</text>
+  <line x1="68" y1="104.0" x2="824" y2="104.0" stroke="#E5E0E4" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="58" y="108.0" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">160</text>
+  <line x1="68" y1="98" x2="68" y2="316" stroke="#1E1E1E" stroke-width="1.5"/>
+  <rect x="97.6" y="305.4" width="42" height="10.6" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="147.6" y="313.4" width="42" height="2.7" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="118.6" y="299.4" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">8</text>
+  <text x="168.6" y="307.4" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1E1E1E">2</text>
+  <text x="143.6" y="336" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1E1E1E">&lt; 0.50</text>
+  <rect x="248.8" y="302.8" width="42" height="13.2" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="298.8" y="304.1" width="42" height="11.9" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="269.8" y="296.8" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">10</text>
+  <text x="319.8" y="298.1" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1E1E1E">9</text>
+  <text x="294.8" y="336" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1E1E1E">0.50–0.70</text>
+  <rect x="400.0" y="294.8" width="42" height="21.2" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="450.0" y="310.7" width="42" height="5.3" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="421.0" y="288.8" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">16</text>
+  <text x="471.0" y="304.7" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1E1E1E">4</text>
+  <text x="446.0" y="336" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1E1E1E">0.70–0.85</text>
+  <rect x="551.2" y="280.2" width="42" height="35.8" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="601.2" y="301.4" width="42" height="14.6" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="572.2" y="274.2" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">27</text>
+  <text x="622.2" y="295.4" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1E1E1E">11</text>
+  <text x="597.2" y="336" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1E1E1E">0.85–0.95</text>
+  <rect x="702.4" y="191.4" width="42" height="124.6" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="752.4" y="145.1" width="42" height="170.9" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="723.4" y="185.4" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#71717A">94</text>
+  <text x="773.4" y="139.1" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" fill="#1E1E1E">129</text>
+  <text x="748.4" y="336" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1E1E1E">0.95–1.00</text>
+  <rect x="672.4" y="96" width="152" height="24" fill="#ECFDF5" stroke="#03AA5C" stroke-width="1.2"/>
+  <text x="748.4" y="112" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#047857">99.2% PREC (128/129)</text>
+  <rect x="68" y="352" width="756" height="46" fill="#F5F0F3" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="68" y="352" width="8" height="46" fill="#F386A1"/>
+  <text x="88" y="371" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1E1E1E">Mean prediction entropy drops across every expected class (195-probe suite):</text>
+  <text x="88" y="389" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#1E1E1E">entailed: 0.176 → 0.050 bits   ·   contradicted: 0.324 → 0.154 bits   ·   neutral: 0.462 → 0.353 bits</text>
+</svg>

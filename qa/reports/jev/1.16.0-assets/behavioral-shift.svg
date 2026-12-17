@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 456" width="880" height="456" role="img" aria-label="BEHAVIORAL SHIFT MAP: JEV-1.14.0 → JEV-1.16.0">
+  <rect x="0" y="0" width="880" height="456" fill="#FEFEFE"/>
+  <!-- Hard offset shadow -->
+  <rect x="11" y="11" width="864" height="440" fill="#1E1E1E"/>
+  <!-- Main window body -->
+  <rect x="6" y="6" width="864" height="440" fill="#FFFFFF" stroke="#1E1E1E" stroke-width="1.5"/>
+  <!-- Titlebar -->
+  <rect x="6" y="6" width="864" height="28" fill="#1E1E1E"/>
+  <rect x="18" y="15" width="10" height="10" fill="#F386A1"/>
+  <rect x="33" y="15" width="10" height="10" fill="#E551BA"/>
+  <rect x="48" y="15" width="10" height="10" fill="#03AA5C"/>
+  <text x="70" y="24.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.4" fill="#FEFEFE">BEHAVIORAL SHIFT MAP: JEV-1.14.0 → JEV-1.16.0</text>
+  <text x="856" y="25" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#DEDEDE">4 KEY SHIFTS</text>
+  <!-- Subtitle -->
+  <text x="26" y="58" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" fill="#71717A">Key structural differences observed across 242 probes (195 main + 47 adversarial)</text>
+  <rect x="26" y="72" width="382" height="28" fill="#A1A1AA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="40" y="90" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" fill="#1E1E1E">jev-1.14.0 (BASELINE)</text>
+  <rect x="466" y="72" width="382" height="28" fill="#E551BA" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="480" y="90" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" fill="#FEFEFE">jev-1.16.0 (LTSafe)</text>
+  <rect x="26" y="114" width="382" height="72" fill="#F5F0F3" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="40" y="133" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#71717A">CALIBRATION</text>
+  <text x="40" y="153" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#1E1E1E">Wide mid-confidence band</text>
+  <text x="40" y="171" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#71717A">53 calls in [0.50, 0.95); bar=0.90 drops 15 entailed</text>
+  <line x1="416" y1="150.0" x2="450" y2="150.0" stroke="#1E1E1E" stroke-width="2"/>
+  <polygon points="456,150.0 447,145.0 447,155.0" fill="#1E1E1E"/>
+  <rect x="466" y="114" width="382" height="72" fill="#FDF2F8" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="466" y="114" width="6" height="72" fill="#E551BA"/>
+  <text x="484" y="133" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#1E1E1E">CALIBRATION</text>
+  <text x="484" y="153" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#1E1E1E">Sharp bimodal separation</text>
+  <text x="484" y="171" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#3D3D3D">129 calls ≥ 0.95 (99.2% prec); margin +0.488 → +0.891</text>
+  <rect x="26" y="198" width="382" height="72" fill="#F5F0F3" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="40" y="217" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#71717A">ARITHMETIC &amp; CODE</text>
+  <text x="40" y="237" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#1E1E1E">Confident misses on sums &amp; units</text>
+  <text x="40" y="255" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#71717A">0/4 on cents↔dollars; 5-term sum hallucinates entailed@0.95</text>
+  <line x1="416" y1="234.0" x2="450" y2="234.0" stroke="#1E1E1E" stroke-width="2"/>
+  <polygon points="456,234.0 447,229.0 447,239.0" fill="#1E1E1E"/>
+  <rect x="466" y="198" width="382" height="72" fill="#ECFDF5" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="466" y="198" width="6" height="72" fill="#03AA5C"/>
+  <text x="484" y="217" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#1E1E1E">ARITHMETIC &amp; CODE</text>
+  <text x="484" y="237" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#1E1E1E">Computes 3-term, units &amp; 3-file chains</text>
+  <text x="484" y="255" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#3D3D3D">4/4 cents↔dollars; 5-term abstains safely (contradicted@0.64)</text>
+  <rect x="26" y="282" width="382" height="72" fill="#F5F0F3" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="40" y="301" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#71717A">DISTRACTORS</text>
+  <text x="40" y="321" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#1E1E1E">Rattled by code-comment traps</text>
+  <text x="40" y="339" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#71717A">Prompt-injection comment drops MFA probe to neutral@0.16</text>
+  <line x1="416" y1="318.0" x2="450" y2="318.0" stroke="#1E1E1E" stroke-width="2"/>
+  <polygon points="456,318.0 447,313.0 447,323.0" fill="#1E1E1E"/>
+  <rect x="466" y="282" width="382" height="72" fill="#ECFDF5" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="466" y="282" width="6" height="72" fill="#03AA5C"/>
+  <text x="484" y="301" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#1E1E1E">DISTRACTORS</text>
+  <text x="484" y="321" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#1E1E1E">Ignores comment injections &amp; noise</text>
+  <text x="484" y="339" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#3D3D3D">Contradicted@0.95 on injection; 100% on large-file &amp; repo</text>
+  <rect x="26" y="366" width="382" height="72" fill="#F5F0F3" stroke="#1E1E1E" stroke-width="1.2"/>
+  <text x="40" y="385" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#71717A">LOGIC EDGE CASE</text>
+  <text x="40" y="405" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#1E1E1E">Pragmatic / hesitant on empty sets</text>
+  <text x="40" y="423" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#71717A">Hedges to neutral (E=0.52) on empty-witness conditionals</text>
+  <line x1="416" y1="402.0" x2="450" y2="402.0" stroke="#1E1E1E" stroke-width="2"/>
+  <polygon points="456,402.0 447,397.0 447,407.0" fill="#1E1E1E"/>
+  <rect x="466" y="366" width="382" height="72" fill="#FDF2F8" stroke="#1E1E1E" stroke-width="1.2"/>
+  <rect x="466" y="366" width="6" height="72" fill="#F386A1"/>
+  <text x="484" y="385" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5" font-weight="700" fill="#1E1E1E">LOGIC EDGE CASE</text>
+  <text x="484" y="405" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" fill="#1E1E1E">Classical FOL vacuous truth</text>
+  <text x="484" y="423" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#3D3D3D">Settles ∀u. False → P(u) as entailed@0.94 (watch-item)</text>
+</svg>
