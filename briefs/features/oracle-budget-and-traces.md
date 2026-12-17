@@ -29,7 +29,7 @@
 Environment variables:
 - `TYPESAFE_API_KEY` — required Bearer token for TypeSafe API requests.
 - `TYPESAFE_BASE_URL` — optional API base URL override (defaults to `https://api.typesafe.ai`).
-- `TYPESAFE_DEFAULT_MODEL` — optional model override (defaults to `jev-latest`).
+- `TYPESAFE_DEFAULT_MODEL` — optional model override (defaults to `jev-1.16.0`).
 
 CLI flags on `autoground check`:
 - `--budget <CENTS>` — maximum spend for the run in cents (default: `1`).
@@ -38,7 +38,7 @@ CLI flags on `autoground check`:
 
 <!--
 ```brief
-(claim "JevOracle::from_env requires TYPESAFE_API_KEY and defaults base URL to https://api.typesafe.ai and model to jev-latest"
+(claim "JevOracle::from_env requires TYPESAFE_API_KEY and defaults base URL to https://api.typesafe.ai and model to jev-1.16.0"
   (witness "../../src/oracle/jev.rs"))
 
 (claim "DEFAULT_TRACE_DIR is /tmp/autoground"
@@ -93,7 +93,7 @@ CLI flags on `autoground check`:
 - **Shared budget on directory checks:** `check_dir` creates one `JevOracle` wrapped in `CachingOracle` for the whole directory run, so all briefs share a single `--budget` cap (and benefit from cross-file cache hits).
 - **Cache is per-process only:** `CachingOracle` is an in-memory cache; there is no on-disk cross-run response cache.
 - **Image requests send a special header:** any POST containing image assets automatically attaches the HTTP header `TypeSafe-Danger-Zone-Images: true`.
-- **Non-deterministic oracle verdicts:** because the proof kernel is a System One LLM, borderline claims near the `0.85` confidence threshold can occasionally flip between runs.
+- **Non-deterministic oracle verdicts:** because the proof kernel is a System One LLM, borderline claims near the `0.90` confidence threshold can occasionally flip between runs.
 
 <!--
 ```brief

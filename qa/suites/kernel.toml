@@ -165,7 +165,7 @@ tags = ["repo"]
 [[group.probes]]
 id = "conf-support-value"
 template = "the constant `{constant}` is set to `{value}`"
-roles = { constant = "SUPPORT", value = "0.85" }
+roles = { constant = "SUPPORT", value = "0.90" }
 expected = "entailed"
 tags = ["sense", "positive"]
 
@@ -465,7 +465,7 @@ files = [
 [[group.probes]]
 id = "joint-default-threshold"
 template = "`{strategy}` requires confidence at least `{bar}` to settle a choice"
-roles = { strategy = "DefaultStrategy", bar = "0.85" }
+roles = { strategy = "DefaultStrategy", bar = "0.90" }
 expected = "entailed"
 tags = ["sense", "positive", "cross-file"]
 

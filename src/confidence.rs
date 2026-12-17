@@ -7,12 +7,9 @@
 //! (<https://docs.typesafe.ai/confidence.md>,
 //! <https://docs.typesafe.ai/patterns/confidence-routing.md>).
 //!
-//! [`SUPPORT`] (0.85) is TypeSafe's high-stakes automatic-action band
-//! (confidence-gated routing uses >0.85 for a transfer). Check treats an
-//! `entailed` or `contradicted` Choice below this bar as unsettled.
+//! [`SUPPORT`] (0.90) is the trust bar for settling a proposition true or
+//! false. Check treats an `entailed` or `contradicted` Choice below this bar
+//! as unsettled.
 
 /// Bar at which a Choice may settle a proposition true or false.
-///
-/// From TypeSafe's confidence-gated routing pattern: a high-stakes action
-/// proceeds automatically only above 0.85.
-pub const SUPPORT: f64 = 0.85;
+pub const SUPPORT: f64 = 0.90;

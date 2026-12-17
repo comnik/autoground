@@ -14,7 +14,7 @@ use super::{
 };
 
 const DEFAULT_BASE: &str = "https://api.typesafe.ai";
-const DEFAULT_MODEL: &str = "jev-latest";
+const DEFAULT_MODEL: &str = "jev-1.16.0";
 
 const MAX_RETRIES: u32 = 4;
 /// In-flight POSTs. Jev publishes 250k input tokens per second and 1,200

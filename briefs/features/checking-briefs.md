@@ -50,7 +50,7 @@ Key options:
 
 ## Behavior & invariants
 
-- **Confidence trust bar:** each oracle `Choice` answer returns `entailed`, `contradicted`, or `neutral` with a `confidence` score. `DefaultStrategy` only settles a verdict to `True` or `False` when `confidence >= SUPPORT` (`0.85`); anything below `0.85` or labeled `neutral` settles to `Unknown`.
+- **Confidence trust bar:** each oracle `Choice` answer returns `entailed`, `contradicted`, or `neutral` with a `confidence` score. `DefaultStrategy` only settles a verdict to `True` or `False` when `confidence >= SUPPORT` (`0.90`); anything below `0.90` or labeled `neutral` settles to `Unknown`.
 - **Deterministic connectives & lemma reuse:** `and`, `or`, and `not` are evaluated deterministically via `Value`, without calling the oracle. A sentence defined by a `claim` or `assume` is evaluated once and its settled value is propagated to all references.
 - **Exit codes:**
   - `0` — every top-level claim evaluates to `True` (or a directory scan finds no briefs).
@@ -61,7 +61,7 @@ Key options:
 
 <!--
 ```brief
-(claim "SUPPORT is 0.85"
+(claim "SUPPORT is 0.90"
   (witness "../../src/confidence.rs"))
 
 (claim "DefaultStrategy::settle_choice sets settled to None when answer.confidence is below threshold"
