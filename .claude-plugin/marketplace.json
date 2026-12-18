@@ -7,7 +7,7 @@
     {
       "name": "autoground",
       "description": "Informal proof assistant skills for grounding explanations, specifications, feature maps, and executable decision frameworks with autoground.",
-      "version": "0.4.1",
+      "version": "0.5.0",
       "source": "./",
       "license": "MIT",
       "keywords": [
