@@ -522,12 +522,12 @@ fn compute_metamorphic(
         if let Some(target_id) = &probe.negation_of {
             if let Some(other) = by_id.get(target_id.as_str()) {
                 negation_pairs += 1;
-                let ok = match (this.predicted, other.predicted) {
+                let ok = matches!(
+                    (this.predicted, other.predicted),
                     (VerdictKind::Entailed, VerdictKind::Contradicted)
-                    | (VerdictKind::Contradicted, VerdictKind::Entailed)
-                    | (VerdictKind::Neutral, VerdictKind::Neutral) => true,
-                    _ => false,
-                };
+                        | (VerdictKind::Contradicted, VerdictKind::Entailed)
+                        | (VerdictKind::Neutral, VerdictKind::Neutral)
+                );
                 if ok {
                     negation_symmetric += 1;
                 }

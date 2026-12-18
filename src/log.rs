@@ -38,10 +38,12 @@ pub fn allocate_unique_dir(parent: &Path) -> std::io::Result<PathBuf> {
     ))
 }
 
+type LogHook = Arc<dyn Fn(&Value) + Send + Sync>;
+
 struct Shared {
     file: Mutex<File>,
     /// Called after each appended line, without the file lock held.
-    hook: Mutex<Option<Arc<dyn Fn(&Value) + Send + Sync>>>,
+    hook: Mutex<Option<LogHook>>,
 }
 
 /// Handle for one session log. Clone shares the same file.
@@ -95,7 +97,7 @@ impl Log {
         *self.hook_slot() = None;
     }
 
-    fn hook_slot(&self) -> std::sync::MutexGuard<'_, Option<Arc<dyn Fn(&Value) + Send + Sync>>> {
+    fn hook_slot(&self) -> std::sync::MutexGuard<'_, Option<LogHook>> {
         self.shared
             .hook
             .lock()

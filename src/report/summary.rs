@@ -33,6 +33,7 @@ struct Painted {
     bold: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn print_run_summary(
     usage: &Usage,
     flights: &[Flight],
@@ -108,6 +109,7 @@ pub fn print_assumptions(assumptions: &[String]) -> io::Result<()> {
     out.flush()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn painted(
     usage: &Usage,
     flights: &[Flight],
@@ -210,12 +212,10 @@ fn push_long(rows: &mut Vec<String>, row: &mut String, word: &str, width: usize)
 }
 
 fn split_at_chars(text: &str, width: usize) -> (&str, &str) {
-    let mut count = 0;
-    for (index, _) in text.char_indices() {
+    for (count, (index, _)) in text.char_indices().enumerate() {
         if count == width {
             return (&text[..index], &text[index..]);
         }
-        count += 1;
     }
     (text, "")
 }
@@ -317,7 +317,7 @@ fn utilization_line(usage: &Usage) -> String {
 fn format_tokens(tokens: u64) -> String {
     if tokens >= 1_000_000 {
         let millions = tokens as f64 / 1_000_000.0;
-        if tokens % 1_000_000 == 0 {
+        if tokens.is_multiple_of(1_000_000) {
             format!("{millions:.0}m")
         } else {
             format!("{millions:.1}m")

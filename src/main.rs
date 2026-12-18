@@ -348,10 +348,12 @@ fn check_cmd(
     result
 }
 
+type ParsedBindings = (HashMap<String, String>, BTreeSet<String>);
+
 fn parse_bindings(
     params_path: Option<&Path>,
     bind_args: &[String],
-) -> Result<(HashMap<String, String>, BTreeSet<String>), Box<dyn std::error::Error>> {
+) -> Result<ParsedBindings, Box<dyn std::error::Error>> {
     let mut bindings = HashMap::new();
     if let Some(path) = params_path {
         let text = std::fs::read_to_string(path)?;
@@ -506,7 +508,7 @@ struct ReadyBrief {
 }
 
 enum PreparedBrief {
-    Ready(ReadyBrief),
+    Ready(Box<ReadyBrief>),
     Failed { path: String, message: String },
 }
 
@@ -531,7 +533,7 @@ fn check_dir(
     let prepared: Vec<PreparedBrief> = files
         .iter()
         .map(|file| match prepare_brief(file, &scan_root) {
-            Ok(ready) => PreparedBrief::Ready(ready),
+            Ok(ready) => PreparedBrief::Ready(Box::new(ready)),
             Err(message) => PreparedBrief::Failed {
                 path: file.path.clone(),
                 message,

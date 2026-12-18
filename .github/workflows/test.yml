@@ -13,10 +13,17 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_WARNINGS: deny
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Run cargo tests
         env:

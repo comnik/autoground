@@ -1460,13 +1460,15 @@ fn extract_certify_params(
     Ok(params)
 }
 
+type LocalGround = (SenseKey, String, Vec<String>, GroundMode);
+
 fn collect_grounds(
     forms: &[Form],
     senses: &HashMap<String, (SenseKey, Sense)>,
     scope_prefix: &str,
     grounds: &mut HashMap<SenseKey, GroundRule>,
     ctx: &mut Ctx<'_>,
-) -> Result<Vec<(SenseKey, String, Vec<String>, GroundMode)>, CompileError> {
+) -> Result<Vec<LocalGround>, CompileError> {
     let mut local = Vec::new();
     let mut local_seen = HashSet::new();
     for form in forms {
@@ -3090,13 +3092,15 @@ pub fn extend_scope(
     Ok((names, senses))
 }
 
+type KeyedSenses = HashMap<String, (SenseKey, Sense)>;
+
 fn extend_scope_with_keys(
     body: &[Form],
     symbols: &Symbols,
-    senses: &HashMap<String, (SenseKey, Sense)>,
+    senses: &KeyedSenses,
     owner: &str,
     all_terms: &mut BTreeSet<(String, String)>,
-) -> Result<(Symbols, HashMap<String, (SenseKey, Sense)>), CompileError> {
+) -> Result<(Symbols, KeyedSenses), CompileError> {
     let mut symbols = symbols.clone();
     let mut senses = senses.clone();
     for form in body {

@@ -24,7 +24,7 @@ fn diagram_parses_and_compiles() {
     \"Frontend is a component of the system\"
     (\"{Name} is a component of the system\" Backend)
     (\"{caller} calls {callee}\" Frontend Backend)))";
-    let program = parse(&src).expect("parse diagram.brief");
+    let program = parse(src).expect("parse diagram.brief");
     let printed = print_program(&program);
     let again = parse(&printed).expect("reparse");
     assert_eq!(program, again);

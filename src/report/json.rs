@@ -15,6 +15,7 @@ pub fn verdict(claims: &[Node]) -> Value {
         .fold(Value::True, |acc, claim| acc.and(claim.value))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn check_report(
     src: &str,
     program: &Program,

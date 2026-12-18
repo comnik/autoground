@@ -26,6 +26,7 @@ impl Value {
         }
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn not(self) -> Value {
         match self {
             Value::True => Value::False,

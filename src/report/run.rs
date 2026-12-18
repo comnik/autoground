@@ -288,7 +288,7 @@ fn source_line(source: &str, lo: usize, hi: usize, paints: &[ClaimPaint]) -> Row
     Row { pieces }
 }
 
-fn overlapping<'a>(paints: &'a [ClaimPaint], lo: usize, hi: usize) -> Vec<&'a Mark> {
+fn overlapping(paints: &[ClaimPaint], lo: usize, hi: usize) -> Vec<&Mark> {
     paints
         .iter()
         .flat_map(|paint| paint.regions.iter())

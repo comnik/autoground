@@ -66,7 +66,7 @@ fn opening_brief_fence(line: &str) -> Option<OpenFence> {
     if ch == b'`' && info.contains('`') {
         return None;
     }
-    let word = info.trim().split_whitespace().next().unwrap_or("");
+    let word = info.split_whitespace().next().unwrap_or("");
     if !word.eq_ignore_ascii_case("brief") {
         return None;
     }
