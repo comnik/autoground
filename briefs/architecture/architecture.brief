@@ -27,9 +27,9 @@
 
 (claim (judged_by Claim Oracle)
   (and
-    (claim "the check module asks an Oracle whether a witness entails a sentence"
+    (claim "to judge a claim, the check module asks an Oracle whether a witness entails a sentence"
       (witness "../../src/check/mod.rs" "../../src/oracle/mod.rs"))
-    (claim "the check module asks an Oracle whether supporting sentences establish a claim's sentence"
+    (claim "to judge a claim, the check module asks an Oracle whether supporting sentences establish the claim's sentence"
       (witness "../../src/check/mod.rs" "../../src/oracle/mod.rs"))))
 
 (claim (implemented_by Oracle JevOracle)
@@ -45,8 +45,8 @@
   (and
     (comes_from Support Witness)
     (comes_from Support Sentence)
-    "the check module asks an Oracle whether a witness entails a sentence"
-    "the check module asks an Oracle whether supporting sentences establish a claim's sentence"))
+    "to judge a claim, the check module asks an Oracle whether a witness entails a sentence"
+    "to judge a claim, the check module asks an Oracle whether supporting sentences establish the claim's sentence"))
 
 (claim (comes_from Support Witness)
   (claim "enum Support has a Witness variant with a paths field"
